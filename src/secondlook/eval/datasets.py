@@ -28,12 +28,15 @@ COSA C'E' IN QUESTO FILE
     write_manifest / read_manifest   salva / rilegge il manifest come CSV
     Pair, read_lfw_pairs  le 6.000 coppie ufficiali (usa lfw_sample_id)
     split_gallery_probes  divide i campioni in gallery / registrati / sconosciuti
+    KeystrokeSet, cmu_keystroke   il benchmark pubblico di keystroke della CMU
+                                  (Killourhy e Maxion 2009), per collaudare il matcher
 
 MAPPA DELLE CHIAMATE (scripts/eval_lfw.py le usa in quest'ordine)
     download_lfw -> lfw_manifest -> write_manifest
                  -> read_lfw_pairs -> lfw_sample_id
                  -> split_gallery_probes
     Altri: tests/test_lfw_tools.py (usa tutte, su un mini LFW finto)
+    Keystroke: cmu_keystroke -> KeystrokeSet (scripts/eval_keystroke.py, tests/test_cmu_keystroke.py)
 """
 
 from __future__ import annotations
@@ -43,6 +46,8 @@ import tarfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+
+import numpy as np
 
 # ordine delle colonne nel file CSV del manifest
 MANIFEST_COLUMNS = ["subject_id", "source", "session", "trait", "sample_id", "path", "split"]
@@ -347,3 +352,86 @@ def split_gallery_probes(rows: list[dict]):
         else:
             unknown.append(samples[0])          # nessun template = sconosciuto
     return gallery, known, unknown
+
+
+# ---------------------------------------------------------------------------
+# Keystroke: il benchmark pubblico della CMU (Fase 6a)
+# ---------------------------------------------------------------------------
+
+CMU_FILE = "DSL-StrongPasswordData.csv"
+CMU_MD5 = "470235f96568f28f9ea0da62234ec857"      # impronta pubblicata sul sito della CMU
+
+
+@dataclass
+class KeystrokeSet:
+    """Tante ripetizioni di una frase fissa, gia' trasformate in tempi.
+
+    Stessa forma per il benchmark CMU e per i nostri dati (keystroke/features.py):
+    cosi' matcher e valutazione non sanno da dove vengono i numeri.
+
+    X        array (n_ripetizioni, n_tempi), in MILLISECONDI
+    subject  array di n_ripetizioni stringhe: chi ha digitato      es. "s002"
+    session  array di n_ripetizioni interi: la sessione            es. 1
+    rep      array di n_ripetizioni interi: la ripetizione nella sessione
+    features nomi delle colonne di X, nell'ordine
+             per ogni tasto: H.<tasto>, DD.<tasto>.<dopo>, UD.<tasto>.<dopo>;
+             alla fine H.<ultimo tasto>   es. H.period, DD.period.t, UD.period.t, H.t, ...
+    """
+
+    X: np.ndarray
+    subject: np.ndarray
+    session: np.ndarray
+    rep: np.ndarray
+    features: list[str]
+
+
+def cmu_keystroke(path: str | Path = "data/keystroke/cmu/" + CMU_FILE, check_md5: bool = True) -> KeystrokeSet:
+    """Legge il benchmark di keystroke della CMU (Killourhy e Maxion, DSN 2009).
+
+    TEORIA
+        51 persone digitano la stessa password ".tie5Roanl" (piu' Invio) 400 volte,
+        in 8 sessioni da 50 ripetizioni, in giorni diversi. Per ogni ripetizione il
+        file da' 31 tempi gia' calcolati, IN SECONDI:
+            H.<tasto>              hold time: quanto resta premuto il tasto
+            DD.<tasto>.<dopo>      down-down: da pressione a pressione
+            UD.<tasto>.<dopo>      up-down:   da rilascio a pressione (puo' essere < 0)
+        11 tasti (".", "t", "i", "e", "5", Shift+r, "o", "a", "n", "l", Invio)
+        -> 11 H + 10 DD + 10 UD = 31 tempi.
+        Sono gli stessi tre tipi di tempi che ricaveremo dalla nostra frase, quindi il
+        benchmark serve a collaudare il matcher prima di avere i nostri dati.
+
+    COME LO CALCOLA IL CODICE
+        1. (se check_md5) controlla l'impronta: il file deve essere quello ufficiale
+        2. legge il CSV: le prime 3 colonne dicono chi/quando, le altre 31 sono i tempi
+        3. secondi -> millisecondi (x 1000), come i nostri dati da event.timeStamp
+
+    ESEMPIO (prima riga del file)
+        s002, sessione 1, ripetizione 1:  H.period = 0.1491 s  ->  149.1 ms
+                                          DD.period.t = 0.3979 s  ->  397.9 ms
+
+    INPUT       : path = il CSV scaricato da https://www.cs.cmu.edu/~keystroke/
+    RESTITUISCE : KeystrokeSet con X di forma (20400, 31)
+    SOLLEVA     : ValueError se l'impronta md5 non e' quella ufficiale
+                  (es. file scaricato a meta')
+    CHIAMA      : hashlib.md5, csv.reader
+    CHIAMATA DA : scripts/eval_keystroke.py, tests/test_cmu_keystroke.py
+    """
+    import hashlib
+
+    path = Path(path)
+    if check_md5:
+        digest = hashlib.md5(path.read_bytes()).hexdigest()
+        if digest != CMU_MD5:
+            raise ValueError(f"{path} non e' il file ufficiale (md5 {digest}, atteso {CMU_MD5}): "
+                             "forse il download si e' interrotto, riscaricalo")
+    with open(path, newline="") as f:
+        reader = csv.reader(f)
+        header = next(reader)                       # subject, sessionIndex, rep, H.period, ...
+        rows = list(reader)
+    return KeystrokeSet(
+        X=np.array([[float(v) for v in r[3:]] for r in rows]) * 1000.0,   # secondi -> millisecondi
+        subject=np.array([r[0] for r in rows]),
+        session=np.array([int(r[1]) for r in rows]),
+        rep=np.array([int(r[2]) for r in rows]),
+        features=header[3:],
+    )
