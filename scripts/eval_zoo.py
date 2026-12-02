@@ -40,7 +40,6 @@ from secondlook.eval.simulated import KEY_ENROLL, lfw_cmu_logins
 from secondlook.eval.zoo import doddington, user_stats, yager_dunstone
 from secondlook.keystroke.matcher import make_template, scores
 
-CLASSES = ("goats", "lambs", "wolves", "sheep")
 NAMES = {"goats": "capre", "lambs": "agnelli", "wolves": "lupi", "sheep": "pecore",
          "chameleons": "camaleonti", "phantoms": "fantasmi", "doves": "colombe", "worms": "vermi"}
 
@@ -114,8 +113,7 @@ def main() -> None:
                     "face_only_rejected": float(1 - in_as_self[true == u].mean()),
                     "attempts": int((true == u).sum())} for u in ds.gallery_ids}
     by_class = {}
-    for name in CLASSES:
-        members = face_d[name]
+    for name, members in {**face_d, **face_y}.items():
         by_class[name] = {"users": len(members),
                           "step_up": float(np.mean([per_user[u]["step_up"] for u in members])) if members else None,
                           "face_only_rejected": float(np.mean([per_user[u]["face_only_rejected"] for u in members]))
@@ -138,8 +136,9 @@ def main() -> None:
         print(f"  {NAMES[k]:11s} {len(v):2d}  {', '.join(v[:8])}{' ...' if len(v) > 8 else ''}")
     print(f"\nSTEP-UP con l'SRR (scatta nel {args.rate:.0%} dei login), per classe del volto:")
     print(f"  {'classe':10s} {'utenti':>6s} {'step-up':>9s} {'rifiutati col solo volto':>26s}")
-    for name in CLASSES:
-        c = by_class[name]
+    for name, c in by_class.items():
+        if name == "chameleons":
+            print(f"  {'-' * 52}  (Yager-Dunstone)")
         if c["users"]:
             print(f"  {NAMES[name]:10s} {c['users']:6d} {c['step_up']:9.1%} {c['face_only_rejected']:26.1%}")
     print("\nSCONOSCIUTI, per il candidato su cui finiscono:")
