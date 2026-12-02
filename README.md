@@ -14,7 +14,8 @@ Progetto d'esame di Biometric Systems, Sapienza Università di Roma.
 | 5 | stimatori di affidabilità: SRR (`reliability/srr.py`) valutato su LFW | fatta (27 novembre): SRR, margine, Weibull, qualità (SP, SI, SY), incertezza appresa (MagFace), PRR/AUROC, Viola-Jones, impostore con foto ottima |
 | 6a | keystroke: eventi → tempi, template e Manhattan scalata (`keystroke/`) | codice fatto (1 dicembre), collaudato sul benchmark CMU con gli EER dell'articolo; mancano i dati propri |
 | 6b | step-up e fusione (`fusion/`, `scripts/eval_stepup.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU; mancano i dati propri |
-| 3, 4, 7, 8 | app di acquisizione, raccolta, template e zoo, demo | in corso (altri binari) / da fare |
+| 7 | zoo di Doddington e Yager-Dunstone (`eval/zoo.py`), aggiornamento del template (`fusion/update.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU; mancano i dati propri |
+| 3, 4, 8 | app di acquisizione, raccolta, demo | in corso (altri binari) / da fare |
 
 ## Requisiti
 
@@ -276,6 +277,21 @@ uv run python experiments/plot_stepup.py
 
 Risultati provvisori (ArcFace, FRR media su 5 semi a FAR 5%): con foto originali 0,1% sia col solo volto sia sempre con il keystroke (il volto non sbaglia: lo step-up non serve); con login a risoluzione 1/8, 1/10 e 1/12 si passa da 4,6 a 3,9%, da 19,7 a 13,0% e da 53,6 a 40,3%. Con foto degradate i criteri sulla foto (MagFace) mandano allo step-up i login giusti meglio dei criteri sulle distanze.
 
+## Zoo e aggiornamento del template (Fase 7)
+
+`eval/zoo.py` calcola per ogni utente tre distanze medie (genuino, bersaglio, attaccante) e lo classifica con lo zoo di Doddington (capre, agnelli, lupi, pecore) e con le classi di Yager e Dunstone (camaleonti, fantasmi, colombe, vermi), con i quartili. `scripts/eval_zoo.py` lo applica al volto (40 registrati del dataset provvisorio, login a risoluzione 1/10) e al keystroke (51 persone del CMU) e guarda per ogni classe quanto spesso scatta lo step-up.
+
+`fusion/update.py` aggiorna i template dopo i login accettati: il keystroke con una finestra mobile delle ultime 20 ripetizioni accettate (si aggiorna la media; la variabilità resta quella della registrazione, perché ricalcolata solo sugli accettati si restringe e fa salire l'FRR), il volto con una media mobile sull'embedding (α = 0,2). Le politiche sono: mai, ingenua (ogni login accettato), prudente (solo login accettati senza step-up, cioè con SRR alto) e àncora (prudente e in più vicino al template originale). `scripts/eval_update.py` le confronta sulle 8 sessioni vere del CMU; `scripts/eval_update_system.py` sul sistema completo, con un ordine dei login finto (LFW non ha date) e con la ritaratura delle soglie su un insieme fisso di impostori di riferimento.
+
+```bash
+uv run python scripts/eval_zoo.py                 # zoo e step-up per classe
+uv run python scripts/eval_update.py              # keystroke, sessione dopo sessione (CMU)
+uv run python scripts/eval_update_system.py       # sistema completo, login dopo login
+uv run python experiments/plot_update.py
+```
+
+Risultati provvisori: le capre fanno scattare lo step-up più spesso delle pecore (13,2% contro 3,9% a 1/10); gli agnelli attirano gli sconosciuti (a 1/12, da verificare sui dati veri). Aggiornare abbassa molto l'FRR (CMU, sessione 8: da 77,5% a 14,7% con la politica ingenua), ma il FAR sale anche senza impostori nel template, perché le soglie fissate all'inizio non valgono più. Nel sistema completo la combinazione àncora + ritaratura riporta il FAR al 4,5% con FRR 15,3% (contro 18,1% senza aggiornamento) e quasi nessun aggiornamento contaminato.
+
 ## Test di precisione dei timestamp
 
 Il keystroke misura per quanto resta premuto ogni tasto e quanto passa tra un tasto e il successivo, cioè differenze di pochi millisecondi. I browser però arrotondano di proposito i tempi degli eventi, per motivi di sicurezza, e di quanto lo fanno dipende dal browser e dalle sue impostazioni. Prima di costruire l'app di acquisizione va quindi verificato che il browser scelto sia abbastanza preciso.
@@ -322,6 +338,8 @@ SecondLook/
     keystroke/matcher.py  template del keystroke e distanza di Manhattan scalata (S_key)
     fusion/normalize.py   normalizzazione dei punteggi: min-max, z-score, tanh
     fusion/stepup.py      politica di step-up, fusione, decisione e conteggio degli errori
+    fusion/update.py      aggiornamento dei template: politiche, finestra mobile del keystroke, media mobile del volto
+    eval/zoo.py           zoo di Doddington e classi di Yager e Dunstone
     app/                  app web di acquisizione e demo (da fare)
   scripts/
     compare_faces.py      distanza tra due foto
@@ -330,13 +348,17 @@ SecondLook/
     eval_hard_impostors.py  caso "impostore molto simile, foto ottima": qualità contro SRR
     eval_keystroke.py     collaudo del matcher sul benchmark CMU
     eval_stepup.py        simulazione del login completo con step-up (dati provvisori, 5 semi)
+    eval_zoo.py           zoo del volto e del keystroke e step-up per classe
+    eval_update.py        aggiornamento del template del keystroke, sessione dopo sessione (CMU)
+    eval_update_system.py aggiornamento dei template nel sistema completo (dati provvisori)
     eval_srr.py           valutazione di SRR, margine, Weibull e qualità su LFW (valore critico sul tuning; errori, PRR e AUROC sul test)
   experiments/
     plot_stepup.py        grafico chiave: secondi controlli contro errore finale
+    plot_update.py        figure dell'aggiornamento del template (CMU e sistema completo)
   tools/
     timestamp_test.html   test di precisione dei timestamp del browser
     magface_to_onnx.py    conversione una tantum dei pesi di MagFace da PyTorch a ONNX
-  tests/                  test con pytest (128 test)
+  tests/                  test con pytest (139 test)
   data/                   dati locali, esclusi da git (LFW, cache, risultati, raccolte)
 ```
 
