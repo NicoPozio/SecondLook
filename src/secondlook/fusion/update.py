@@ -30,6 +30,9 @@ TEORIA
         cautious  solo se il sistema era SICURO: SRR alto senza step-up nel sistema
                   completo; per il keystroke da solo, distanza sotto una soglia piu'
                   severa di quella di accettazione
+        anchor    come cautious, e in piu' il login deve essere vicino anche al template
+                  ORIGINALE della registrazione (l'"ancora"): il template puo' seguire la
+                  persona, ma non allontanarsi troppo da come era alla registrazione
 
 ESEMPIO (keystroke, una sola colonna, finestra da 3 invece che da 20)
     finestra   [100, 102,  98]   media 100.0
@@ -60,20 +63,23 @@ import numpy as np
 
 from secondlook.keystroke.matcher import KeystrokeTemplate, make_template, scores
 
-POLICIES = ("never", "naive", "cautious")
+POLICIES = ("never", "naive", "cautious", "anchor")
 WINDOW = 20      # ripetizioni nel template del keystroke, come alla registrazione
 ALPHA = 0.2      # peso del login nuovo nell'aggiornamento del volto
 
 
-def should_update(policy: str, accepted: bool, confident: bool) -> bool:
+def should_update(policy: str, accepted: bool, confident: bool, anchored: bool = True) -> bool:
     """Decide se un login aggiorna il template.
 
     COME DECIDE
         never     -> mai
         naive     -> se il login e' stato accettato
         cautious  -> se il login e' stato accettato E il sistema era sicuro
+        anchor    -> se accettato E sicuro E vicino al template originale
     INPUT       : policy = una di POLICIES; accepted = il login e' entrato;
-                  confident = il sistema era sicuro (SRR alto, o distanza molto bassa)
+                  confident = il sistema era sicuro (SRR alto, o distanza molto bassa);
+                  anchored = il login e' vicino al template ORIGINALE (sotto la soglia
+                  di accettazione calcolata contro il template della registrazione)
     RESTITUISCE : bool
     SOLLEVA     : ValueError se la politica non esiste
     CHIAMATA DA : scripts/eval_update.py, tests/test_update.py
@@ -84,6 +90,8 @@ def should_update(policy: str, accepted: bool, confident: bool) -> bool:
         return bool(accepted)
     if policy == "cautious":
         return bool(accepted and confident)
+    if policy == "anchor":
+        return bool(accepted and confident and anchored)
     raise ValueError(f"politica sconosciuta: {policy!r}, scegli tra {POLICIES}")
 
 
@@ -116,6 +124,10 @@ class KeystrokeWindow:
     def score(self, probe: np.ndarray) -> float:
         """Distanza di Manhattan scalata della ripetizione dal template ATTUALE."""
         return float(scores(probe, self.template)[0])
+
+    def score_initial(self, probe: np.ndarray) -> float:
+        """Distanza dal template della REGISTRAZIONE (serve alla politica anchor)."""
+        return float(scores(probe, self.initial)[0])
 
     def add(self, probe: np.ndarray, is_impostor: bool = False) -> None:
         """Mette la ripetizione nella finestra (esce la piu' vecchia) e ricalcola il template.

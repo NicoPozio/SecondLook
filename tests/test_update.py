@@ -12,6 +12,10 @@ def test_politiche():
     assert not should_update("naive", False, True)
     assert should_update("cautious", True, True)
     assert not should_update("cautious", True, False)
+    # anchor: serve anche essere vicini al template originale
+    assert should_update("anchor", True, True, anchored=True)
+    assert not should_update("anchor", True, True, anchored=False)
+    assert not should_update("anchor", True, False, anchored=True)
     with pytest.raises(ValueError):
         should_update("boh", True, True)
 
@@ -33,6 +37,8 @@ def test_contaminazione_e_deriva():
     # media iniziale 100, scala iniziale (0 + 2 + 2) / 3 = 1.333
     # nuova finestra [102, 98, 130] -> media 110, deriva |110 - 100| / 1.333 = 7.5
     assert w.drift() == pytest.approx(7.5)
+    # il template originale non cambia: 130 dista 30 / 1.333 = 22.5 dalla media iniziale 100
+    assert w.score_initial(np.array([130.0])) == pytest.approx(22.5)
     for _ in range(3):                                   # tre genuini lo spingono fuori
         w.add(np.array([100.0]))
     assert w.contamination() == 0.0
