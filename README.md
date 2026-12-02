@@ -12,7 +12,9 @@ Progetto d'esame di Biometric Systems, Sapienza Università di Roma.
 | 1 | embedding del volto con insightface (`face/embed.py`) | fatto |
 | 2 | metriche, caricamento di LFW, matrici delle distanze, valutazione di ArcFace e LBP su LFW | fatto: ArcFace 99,83 %, LBP 66,00 % di accuratezza su LFW |
 | 5 | stimatori di affidabilità: SRR (`reliability/srr.py`) valutato su LFW | fatta (27 novembre): SRR, margine, Weibull, qualità (SP, SI, SY), incertezza appresa (MagFace), PRR/AUROC, Viola-Jones, impostore con foto ottima |
-| 3, 4, 6-8 | app di acquisizione, raccolta, keystroke, fusione step-up, demo | in corso (altri binari) / da fare |
+| 6a | keystroke: eventi → tempi, template e Manhattan scalata (`keystroke/`) | codice fatto (1 dicembre), collaudato sul benchmark CMU con gli EER dell'articolo; mancano i dati propri |
+| 6b | step-up e fusione (`fusion/`, `scripts/eval_stepup.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU; mancano i dati propri |
+| 3, 4, 7, 8 | app di acquisizione, raccolta, template e zoo, demo | in corso (altri binari) / da fare |
 
 ## Requisiti
 
@@ -242,6 +244,38 @@ Risultati sulle **stesse 13.038 foto** (quelle in cui i due detector trovano lo 
 
 Conta soprattutto l'allineamento: senza, gli errori di identificazione sono circa 9 volte di più. A parità di ritaglio Viola-Jones va meglio di SCRFD, perché il suo riquadro tiene gli occhi più vicini e più stabili rispetto al template di ArcFace (scarto mediano 5,9 px contro 9,4 px). I criteri di affidabilità restano buoni in tutte e tre le varianti e seguono lo stesso ordine del riconoscimento.
 
+## Keystroke (Fase 6a)
+
+`keystroke/features.py` trasforma gli eventi registrati dall'app (pressioni e rilasci, `event.timeStamp`) nei tempi della frase fissa `ogni persona scrive a modo suo` + Invio: 31 hold time, 30 down-down e 30 up-down, 91 numeri in tutto. Le ripetizioni con errori di battitura o Backspace vengono scartate. `keystroke/matcher.py` costruisce il template (media e scarto assoluto medio di ogni tempo) e calcola la distanza di Manhattan scalata, che è S_key.
+
+Il matcher è collaudato sul benchmark pubblico della CMU (Killourhy e Maxion 2009; il file `DSL-StrongPasswordData.csv` va scaricato da https://www.cs.cmu.edu/~keystroke/ in `data/keystroke/cmu/`):
+
+```bash
+uv run python scripts/eval_keystroke.py
+```
+
+| metodo | EER nostro | EER articolo |
+|---|---|---|
+| Manhattan scalata | 0,096 (0,069) | 0,096 (0,069) |
+| Manhattan | 0,153 (0,092) | 0,153 (0,092) |
+| Euclidea | 0,171 (0,095) | 0,171 (0,095) |
+
+Con template da poche ripetizioni il keystroke peggiora (EER 21% con 10 ripetizioni, 18% con 20): per questo la registrazione chiede 20 ripetizioni per sessione.
+
+## Step-up e fusione (Fase 6b)
+
+`fusion/normalize.py` normalizza S_face e S_key (min-max, z-score o tanh, parametri sul tuning); `fusion/stepup.py` decide il login: se l'affidabilità del volto è sotto la soglia τ scatta lo step-up e si fondono i due punteggi (somma pesata), altrimenti decide il solo volto. FAR = sconosciuti che entrano; FRR = registrati che non entrano come sé stessi; gli scambi accettati si contano anche a parte.
+
+Finché non ci sono i dati della raccolta, `eval/simulated.py` costruisce un dataset **provvisorio**: 40 utenti registrati di LFW con il keystroke di una persona del CMU, più 240 sconosciuti di LFW. `scripts/eval_stepup.py` sceglie le soglie sul tuning a FAR 5%, prova ogni stimatore della Fase 5 con 21 quote di step-up, ripete su 5 semi e salva `data/lfw/results_stepup_<metodo>[_degrade<F>].json`; con `--degrade F` le foto di login hanno la risoluzione ridotta di F volte. `experiments/plot_stepup.py` disegna il grafico chiave (serve `matplotlib`).
+
+```bash
+uv run python scripts/eval_stepup.py                  # foto originali
+uv run python scripts/eval_stepup.py --degrade 10     # login a risoluzione 1/10
+uv run python experiments/plot_stepup.py
+```
+
+Risultati provvisori (ArcFace, FRR media su 5 semi a FAR 5%): con foto originali 0,1% sia col solo volto sia sempre con il keystroke (il volto non sbaglia: lo step-up non serve); con login a risoluzione 1/8, 1/10 e 1/12 si passa da 4,6 a 3,9%, da 19,7 a 13,0% e da 53,6 a 40,3%. Con foto degradate i criteri sulla foto (MagFace) mandano allo step-up i login giusti meglio dei criteri sulle distanze.
+
 ## Test di precisione dei timestamp
 
 Il keystroke misura per quanto resta premuto ogni tasto e quanto passa tra un tasto e il successivo, cioè differenze di pochi millisecondi. I browser però arrotondano di proposito i tempi degli eventi, per motivi di sicurezza, e di quanto lo fanno dipende dal browser e dalle sue impostazioni. Prima di costruire l'app di acquisizione va quindi verificato che il browser scelto sia abbastanza preciso.
@@ -283,19 +317,26 @@ SecondLook/
     reliability/srr.py    SRR: relative distance, density ratio, valore critico, normalizzazione
     reliability/margin.py margine top-1/top-2 e distanza dalla soglia
     reliability/metarecognition.py  meta-recognition di Weibull sulla coda delle distanze
-    keystroke/            feature di digitazione e matcher (da fare)
-    fusion/               normalizzazione, step-up, aggiornamento template (da fare)
+    eval/simulated.py     dataset di login PROVVISORIO (volti LFW + keystroke CMU) e foto di login degradate
+    keystroke/features.py dagli eventi dell'app (keydown/keyup) ai 91 tempi della frase
+    keystroke/matcher.py  template del keystroke e distanza di Manhattan scalata (S_key)
+    fusion/normalize.py   normalizzazione dei punteggi: min-max, z-score, tanh
+    fusion/stepup.py      politica di step-up, fusione, decisione e conteggio degli errori
     app/                  app web di acquisizione e demo (da fare)
   scripts/
     compare_faces.py      distanza tra due foto
     eval_lfw.py           valutazione completa su LFW, con ArcFace o LBP (--method)
     eval_detectors.py     Viola-Jones contro SCRFD: detection rate e cache delle varianti senza allineamento
     eval_hard_impostors.py  caso "impostore molto simile, foto ottima": qualità contro SRR
+    eval_keystroke.py     collaudo del matcher sul benchmark CMU
+    eval_stepup.py        simulazione del login completo con step-up (dati provvisori, 5 semi)
     eval_srr.py           valutazione di SRR, margine, Weibull e qualità su LFW (valore critico sul tuning; errori, PRR e AUROC sul test)
+  experiments/
+    plot_stepup.py        grafico chiave: secondi controlli contro errore finale
   tools/
     timestamp_test.html   test di precisione dei timestamp del browser
     magface_to_onnx.py    conversione una tantum dei pesi di MagFace da PyTorch a ONNX
-  tests/                  test con pytest (89 test)
+  tests/                  test con pytest (128 test)
   data/                   dati locali, esclusi da git (LFW, cache, risultati, raccolte)
 ```
 
@@ -317,6 +358,9 @@ Tutto ciò che sta in `data/` è escluso da git:
 | modello MagFace (pesi originali e ONNX) | `data/models/magface_epoch_00025.pth`, `data/models/magface_iresnet100.onnx` |
 | file della cascata di Viola-Jones | `data/models/haarcascade_frontalface_default.xml` (scaricato da solo) |
 | risultati della valutazione | `data/lfw/results_arcface.json`, `data/lfw/results_lbp.json`, `data/lfw/results_srr_<metodo>.json` |
+| benchmark di keystroke CMU | `data/keystroke/cmu/DSL-StrongPasswordData.csv` (da scaricare) |
+| collaudo del keystroke | `data/keystroke/results_keystroke_cmu.json` |
+| step-up: risultati, cache dei login degradati, figure | `data/lfw/results_stepup_<metodo>[_degrade<F>].json`, `data/lfw/logins_degraded_<F>.npz`, `data/lfw/fig_stepup_<metodo>.png` |
 | raccolte del gruppo (volto, keystroke, JSON dei timestamp) | sotto `data/` |
 
 I dati biometrici, le foto e i JSON con il ritmo di digitazione delle persone **non devono finire nel repository**.

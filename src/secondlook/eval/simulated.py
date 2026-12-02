@@ -16,7 +16,7 @@ COME E' COSTRUITO (scelte nostre, tutte con un seme fisso)
                   (in ordine di nome) e' il template del volto; le successive, al massimo
                   8, sono i loro tentativi di login
     keystroke     le 51 persone del CMU mescolate: le prime 40 abbinate una a una ai
-                  registrati. Template = prime 10 ripetizioni della sessione 1 (come le 10
+                  registrati. Template = prime 20 ripetizioni della sessione 1 (come le 20
                   ripetizioni di registrazione della nostra app); ogni tentativo usa una
                   ripetizione diversa delle sessioni 2-8 (template e prove di giorni diversi)
     sconosciuti   240 persone di LFW NON in gallery, una foto ciascuna. Il loro keystroke
@@ -36,6 +36,8 @@ COSA C'E' IN QUESTO FILE
     LoginDataset     gallery (volto + keystroke per utente) e tentativi
     lfw_cmu_logins   costruisce il dataset provvisorio
     summary          conteggi, per controllarlo a colpo d'occhio
+    degrade          foto di login piu' difficile: risoluzione ridotta di un fattore
+    login_vector     tutto quello che serve di una foto di login, con un solo rilevamento
 
 MAPPA DELLE CHIAMATE
     lfw_cmu_logins -> keystroke.matcher.make_template
@@ -55,7 +57,7 @@ N_REGISTERED = 40      # utenti registrati
 MIN_PHOTOS = 5         # foto minime per essere scelti come registrati (1 template + almeno 4 login)
 MAX_PROBES = 8         # tentativi massimi per registrato (Bush ha 530 foto: non deve dominare)
 N_UNKNOWN = 240        # sconosciuti, una foto ciascuno (circa quanti i tentativi dei registrati, 237)
-KEY_ENROLL = 10        # ripetizioni di registrazione del keystroke (sessione 1)
+KEY_ENROLL = 20        # ripetizioni di registrazione del keystroke (sessione 1), come nella nostra app
 
 
 @dataclass
@@ -197,4 +199,75 @@ def summary(ds: LoginDataset) -> dict:
         out[split] = {"genuine": sum(t.true_id is not None for t in a),
                       "unknown": sum(t.true_id is None for t in a),
                       "people": len({t.person for t in a})}
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Foto di login degradate: per provare lo step-up quando il volto sbaglia
+# ---------------------------------------------------------------------------
+# Con ArcFace su 40 persone il volto non sbaglia quasi mai, e lo step-up non ha niente
+# da salvare. Una prova (2 dicembre) ha mostrato che ArcFace comincia a sbagliare solo
+# con il volto ridotto a circa 13 pixel (fattore 8): fattore 8 -> 5% di FRR col solo
+# volto, 10 -> 17%, 12 -> 40%. Si degradano SOLO le foto di login: i template della
+# gallery restano quelli buoni della registrazione.
+
+PARTS = {"arcface": (0, 512), "lbp": (512, 512 + 2891), "quality": (3403, 3408), "magface": (3408, 3409)}
+LOGIN_VECTOR_SIZE = 3409
+
+
+def degrade(img: np.ndarray, factor: int) -> np.ndarray:
+    """Riduce la risoluzione: rimpicciolisce di `factor` e riporta alla dimensione originale.
+
+    COME LO CALCOLA IL CODICE
+        cv2.resize a (larghezza / factor, altezza / factor) facendo la media dei pixel
+        (INTER_AREA), poi di nuovo alla dimensione originale (INTER_LINEAR): l'immagine
+        ha la stessa grandezza ma i dettagli di una foto piccola, come un volto lontano
+        dalla webcam o una webcam scadente.
+
+    ESEMPIO : foto LFW 250 x 250, factor 8 -> 31 x 31 -> di nuovo 250 x 250;
+              il volto, largo circa 110 pixel, ne conserva il dettaglio di circa 13
+    INPUT       : img = foto BGR; factor = intero >= 1 (1 = nessuna degradazione)
+    RESTITUISCE : foto BGR della stessa dimensione
+    CHIAMATA DA : scripts/eval_stepup.py, tests/test_simulated.py
+    """
+    import cv2
+
+    if factor <= 1:
+        return img
+    h, w = img.shape[:2]
+    small = cv2.resize(img, (max(1, w // factor), max(1, h // factor)), interpolation=cv2.INTER_AREA)
+    return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def login_vector(img: np.ndarray, embedder, magface, select: str = "center") -> np.ndarray:
+    """Tutto quello che serve di una foto di login, con UN solo rilevamento del volto.
+
+    COME LO CALCOLA IL CODICE
+        embedder.quality_inputs: rilevamento, ritaglio allineato 112 x 112, 5 e 106 punti;
+        poi dallo STESSO ritaglio:
+            posizioni    0..511    ArcFace   (embedder.embed_crop, uguale a embed)
+            posizioni  512..3402   LBP       (lbp_descriptor, 2891 numeri)
+            posizioni 3403..3407   qualita'  [roll, yaw, r, SI, SY] (quality_measures)
+            posizione  3408        MagFace   (lunghezza del vettore)
+        Se il volto non viene trovato: tutto nan (il login fallira').
+
+    INPUT       : img = foto BGR (gia' degradata); embedder = FaceEmbedder(landmarks=True);
+                  magface = face.magface.MagFace()
+    RESTITUISCE : array float32 di 3409 numeri
+    CHIAMA      : FaceEmbedder.quality_inputs, embed_crop, lbp_descriptor, quality_measures,
+                  MagFace.magnitude
+    CHIAMATA DA : scripts/eval_stepup.py
+    """
+    from secondlook.face.lbp import lbp_descriptor
+    from secondlook.face.quality import quality_measures
+
+    out = np.full(LOGIN_VECTOR_SIZE, np.nan, dtype=np.float32)
+    try:
+        crop, kps5, lm106 = embedder.quality_inputs(img, select=select)
+    except ValueError:                                           # nessun volto trovato
+        return out
+    out[0:512] = embedder.embed_crop(crop)
+    out[512:3403] = lbp_descriptor(crop)
+    out[3403:3408] = quality_measures(crop, kps5, lm106)
+    out[3408] = magface.magnitude(crop)
     return out

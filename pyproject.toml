@@ -8,6 +8,7 @@ dependencies = [
     "opencv-python>=4.9,<5",   # OpenCV 5 ha tolto Viola-Jones (CascadeClassifier)
     "insightface>=0.7.3",
     "onnxruntime>=1.17",
+    "matplotlib>=3.8",      # grafici in experiments/ (Fase 6b)
 ]
 
 [dependency-groups]
