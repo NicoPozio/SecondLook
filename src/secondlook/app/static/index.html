@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!-- Dichiara che e' una pagina HTML5 -->
+<html lang="it">
+<!-- lang="it": la lingua della pagina -->
+<head>
+  <meta charset="utf-8">
+  <!-- utf-8: mostra correttamente accenti e simboli -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- fa adattare la pagina allo schermo del telefono -->
+  <title>SecondLook - raccolta dati</title>
+  <style>
+    /* Stile minimo: l'app serve a raccogliere dati, non a stupire. */
+    body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #1d2330; }
+    /* max-width + margin auto: colonna centrata e leggibile */
+    h1 { font-size: 1.4rem; }
+    section[hidden] { display: none; }
+    /* [hidden] nasconde le schermate non attive */
+    button { font: inherit; padding: .6rem 1.1rem; border: 0; border-radius: 6px; background: #1f5f8b; color: #fff; cursor: pointer; }
+    button:disabled { background: #9aa7b3; cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #e0a800; outline-offset: 2px; }
+    /* outline visibile: si vede dove e' il focus da tastiera */
+    input[type=text], select { font: inherit; padding: .5rem; width: 100%; box-sizing: border-box; }
+    video { width: 100%; background: #222; border-radius: 6px; transform: scaleX(-1); }
+    /* scaleX(-1): anteprima a specchio. Il file salvato NON e' a specchio. */
+    .frase { font-size: 1.3rem; font-weight: 600; margin: 1rem 0 .5rem; }
+    .stato { min-height: 1.5rem; }
+    .errore { color: #b3261e; }
+  </style>
+</head>
+<body>
+  <h1>SecondLook - raccolta dati</h1>
+
+  <!-- Schermata 1: consenso -->
+  <section id="consenso">
+    <p>Per questo progetto universitario registriamo alcune tue foto del volto e il ritmo con cui digiti una frase.
+       I dati servono solo per la ricerca e restano sul computer del gruppo.</p>
+    <label><input type="checkbox" id="accetto"> Ho letto e acconsento.</label>
+    <p><button id="vai-consenso" disabled>Continua</button></p>
+  </section>
+
+  <!-- Schermata 2: dati del soggetto -->
+  <section id="dati" hidden>
+    <p><label>Il tuo codice (te lo dà il gruppo, es. s07)<br>
+       <input type="text" id="soggetto" autocomplete="off" maxlength="20"></label></p>
+    <p><label>Sessione<br>
+       <select id="sessione"><option value="1">1</option><option value="2">2</option></select></label></p>
+    <p class="errore" id="err-dati"></p>
+    <p><button id="vai-dati">Avvia la webcam</button></p>
+  </section>
+
+  <!-- Schermata 3: foto -->
+  <section id="foto" hidden>
+    <p id="istruzione-foto"></p>
+    <video id="video" autoplay playsinline muted></video>
+    <!-- autoplay: parte da solo; playsinline: niente schermo intero su iPhone; muted: richiesto da alcuni browser -->
+    <p><button id="scatta">Scatta</button> <span id="conta-foto"></span></p>
+    <p class="stato" id="stato-foto"></p>
+  </section>
+
+  <!-- Schermata 4: frase -->
+  <section id="tasti" hidden>
+    <p id="intro-tasti"></p>
+    <p class="frase" id="frase"></p>
+    <input type="text" id="campo" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    <!-- questi attributi spengono correttore e maiuscole automatiche: falserebbero i tempi -->
+    <p class="stato" id="stato-tasti" aria-live="polite"></p>
+    <!-- aria-live: gli screen reader leggono i messaggi quando cambiano -->
+  </section>
+
+  <!-- Schermata 5: fine -->
+  <section id="fine" hidden>
+    <p><strong>Fatto, grazie!</strong> Puoi chiudere la pagina.</p>
+  </section>
+
+  <script src="/static/capture.js"></script>
+  <!-- tutta la logica e' in capture.js, caricato dopo l'HTML -->
+</body>
+</html>
