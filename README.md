@@ -15,7 +15,8 @@ Progetto d'esame di Biometric Systems, Sapienza Università di Roma.
 | 6a | keystroke: eventi → tempi, template e Manhattan scalata (`keystroke/`) | codice fatto (1 dicembre), collaudato sul benchmark CMU con gli EER dell'articolo; mancano i dati propri |
 | 6b | step-up e fusione (`fusion/`, `scripts/eval_stepup.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU; mancano i dati propri |
 | 7 | zoo di Doddington e Yager-Dunstone (`eval/zoo.py`), aggiornamento del template (`fusion/update.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU; mancano i dati propri |
-| 3, 4, 8 | app di acquisizione, raccolta, demo | in corso (altri binari) / da fare |
+| 3 | app di acquisizione (`app/`: FastAPI, pagina con webcam e frase) | fatta (11 dicembre), con la postazione di raccolta per ogni pc |
+| 4, 8 | raccolta, demo | da fare |
 
 ## Requisiti
 
@@ -292,6 +293,27 @@ uv run python experiments/plot_update.py
 
 Risultati provvisori: le capre fanno scattare lo step-up più spesso delle pecore (13,2% contro 3,9% a 1/10); gli agnelli attirano gli sconosciuti (a 1/12, da verificare sui dati veri). Aggiornare abbassa molto l'FRR (CMU, sessione 8: da 77,5% a 14,7% con la politica ingenua), ma il FAR sale anche senza impostori nel template, perché le soglie fissate all'inizio non valgono più. Nel sistema completo la combinazione àncora + ritaratura riporta il FAR al 4,5% con FRR 15,3% (contro 18,1% senza aggiornamento) e quasi nessun aggiornamento contaminato.
 
+## App di acquisizione (Fase 3)
+
+`app/api.py` (FastAPI) serve la pagina `app/static/index.html` e riceve foto e ripetizioni della frase; `app/storage.py` le salva in `data/own/<soggetto>/<sessione>/` (`face_NN.jpg`, `key_NN.json`), nella tabella SQLite `data/secondlook.db` e in `data/manifest.csv`. La pagina guida il soggetto: consenso, codice e sessione, 5 foto con pose diverse, la frase ripetuta (prima 2 prove non salvate).
+
+La raccolta si fa su più pc, uno per membro del gruppo. **Ogni pc, una volta sola, crea il file `data/station.json`** (con il Blocco note) con il nome della postazione e il blocco di codici soggetto che gli spetta:
+
+```
+pc di Leo        {"station": "pc_leo", "first": 1,  "last": 10}
+secondo pc       {"station": "pc_b",   "first": 11, "last": 20}
+terzo pc         {"station": "pc_c",   "first": 21, "last": 30}
+```
+
+Il nome inizia con `pc_` e contiene solo lettere minuscole e numeri. Senza questo file il server non parte. Il codice soggetto deve essere `s` + due cifre e stare nel blocco del pc (sul pc di Leo `s15` è rifiutato); ogni campione porta la postazione nel JSON, nel database e nella colonna `station` del manifest. Uno stesso soggetto fa entrambe le sessioni sullo stesso pc.
+
+```bash
+uv sync                                            # dopo il git pull: installa fastapi, uvicorn, python-multipart
+uv run uvicorn secondlook.app.api:app --reload     # poi aprire http://localhost:8000 in Chrome o Edge
+```
+
+La webcam funziona solo su `localhost` (o in HTTPS): la raccolta si fa sul pc dove gira il server. I dati restano in `data/`, esclusa da git; per unirli tra i pc non si usa GitHub.
+
 ## Test di precisione dei timestamp
 
 Il keystroke misura per quanto resta premuto ogni tasto e quanto passa tra un tasto e il successivo, cioè differenze di pochi millisecondi. I browser però arrotondano di proposito i tempi degli eventi, per motivi di sicurezza, e di quanto lo fanno dipende dal browser e dalle sue impostazioni. Prima di costruire l'app di acquisizione va quindi verificato che il browser scelto sia abbastanza preciso.
@@ -340,7 +362,9 @@ SecondLook/
     fusion/stepup.py      politica di step-up, fusione, decisione e conteggio degli errori
     fusion/update.py      aggiornamento dei template: politiche, finestra mobile del keystroke, media mobile del volto
     eval/zoo.py           zoo di Doddington e classi di Yager e Dunstone
-    app/                  app web di acquisizione e demo (da fare)
+    app/api.py            server FastAPI dell'app di acquisizione (pagina, foto, keystroke, controllo del codice)
+    app/storage.py        salvataggio in data/own, SQLite e manifest; postazione da data/station.json
+    app/static/           pagina della raccolta (index.html, capture.js)
   scripts/
     compare_faces.py      distanza tra due foto
     eval_lfw.py           valutazione completa su LFW, con ArcFace o LBP (--method)

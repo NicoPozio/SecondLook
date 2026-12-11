@@ -57,8 +57,18 @@ $("vai-consenso").addEventListener("click", () => mostra("dati"));
 $("vai-dati").addEventListener("click", async () => {
   soggetto = $("soggetto").value.trim();            // trim: toglie gli spazi ai bordi
   sessione = Number($("sessione").value);           // il valore del select e' testo: lo faccio numero
-  if (!/^[A-Za-z0-9_-]{1,20}$/.test(soggetto)) {    // stessa regola del server
-    $("err-dati").textContent = "Codice non valido: usa lettere, numeri, _ o -.";
+  // Chiede al server se il codice va bene su QUESTO pc (formato s07 e blocco della postazione),
+  // PRIMA di accendere la webcam: un codice sbagliato si scopre subito.
+  try {
+    const r = await fetch("/api/subject/" + encodeURIComponent(soggetto));
+    if (!r.ok) {
+      const err = await r.json();                     // FastAPI mette il motivo in "detail"
+      $("err-dati").textContent = "Codice non valido: " +
+        (typeof err.detail === "string" ? err.detail : "controlla il codice.");
+      return;
+    }
+  } catch (err) {
+    $("err-dati").textContent = "Server non raggiungibile: " + err.message;
     return;
   }
   $("err-dati").textContent = "";

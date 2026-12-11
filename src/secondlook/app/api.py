@@ -3,7 +3,6 @@
 Fa solo tre cose: serve la pagina, riceve le foto, riceve le ripetizioni del keystroke.
 Nessuna logica biometrica: quella sta nelle altre cartelle di src/secondlook/.
 """
-import re                                          # espressioni regolari, per controllare l'ID soggetto
 from pathlib import Path                           # percorsi di file
 from typing import Literal                         # per dire "solo questi valori sono ammessi"
 
@@ -16,10 +15,9 @@ from secondlook.app import storage                 # il nostro modulo di salvata
 
 PHRASE = "ogni persona scrive a modo suo"          # la frase fissa (formato_keystroke.md, sezione 1)
 STATIC = Path(__file__).parent / "static"          # cartella static/ accanto a questo file
-SUBJECT_RE = re.compile(r"[A-Za-z0-9_-]{1,20}")    # ID ammessi: lettere, numeri, _ e -; niente "../"
 
 app = FastAPI(title="SecondLook - acquisizione")   # l'oggetto che uvicorn fa partire
-storage.init()                                     # crea data/, data/own e la tabella SQLite
+storage.init()                                     # legge data/station.json, crea data/own e la tabella SQLite
 
 
 class Event(BaseModel):
@@ -42,9 +40,14 @@ class KeystrokeRep(BaseModel):
 
 
 def _check_subject(subject_id: str) -> None:
-    """Rifiuta ID strani: l'ID finisce nel nome di una cartella, quindi va controllato."""
-    if not SUBJECT_RE.fullmatch(subject_id):       # fullmatch: deve combaciare tutta la stringa
-        raise HTTPException(422, "subject_id non valido: usa lettere, numeri, _ o -")
+    """Rifiuta codici sbagliati: formato "s" + due cifre e dentro il blocco di questo pc.
+
+    L'ID finisce nel nome di una cartella, quindi va controllato (niente "../").
+    La regola sta in storage.check_subject, vicino alla configurazione della postazione.
+    """
+    errore = storage.check_subject(subject_id)
+    if errore:
+        raise HTTPException(422, errore)
 
 
 @app.get("/")
@@ -56,7 +59,15 @@ def home():
 @app.get("/api/health")
 def health():
     """Controllo rapido: se risponde, il server e' vivo. Utile per il primo test."""
-    return {"ok": True, "phrase": PHRASE}          # il browser legge la frase da qui
+    return {"ok": True, "phrase": PHRASE, "station": storage.STATION["station"]}
+
+
+@app.get("/api/subject/{subject_id}")
+def subject(subject_id: str):
+    """Controlla il codice prima di iniziare: la pagina lo chiama nella schermata 2,
+    prima di accendere la webcam, cosi' un codice sbagliato si scopre subito."""
+    _check_subject(subject_id)                     # 422 con il motivo se non va bene
+    return {"ok": True, "station": storage.STATION["station"]}
 
 
 @app.post("/api/keystroke")
