@@ -1,10 +1,10 @@
 "use strict"; // modalita' rigorosa: JavaScript segnala piu' errori invece di ignorarli
 
 // ---------- Costanti del protocollo (formato_keystroke.md) ----------
-const FRASE = "ogni persona scrive a modo suo"; // deve essere identica a PHRASE in api.py
+const FRASE = "ogni persona scrive a modo suo"; // deve essere identica a PHRASE in keystroke/features.py
 const N_FOTO = 5;       // foto per sessione (la guida dice 5-8)
 const N_PROVA = 2;      // ripetizioni di prova: NON vengono salvate
-const N_VALIDE = 10;    // ripetizioni valide da salvare
+const N_VALIDE = 10;    // ripetizioni valide da salvare per sessione (deciso dal gruppo)
 const ISTRUZIONI = [    // una posa per foto, cosi' c'e' un po' di variabilita'
   "Guarda dritto verso la webcam.",
   "Guarda dritto, con un leggero sorriso.",
@@ -13,7 +13,7 @@ const ISTRUZIONI = [    // una posa per foto, cosi' c'e' un po' di variabilita'
   "Guarda dritto, espressione neutra.",
 ];
 
-// ---------- Stato dell'app (variabili che cambiano mentre si usa) ----------
+// ---------- Stato dell'app ----------
 let soggetto = "";      // codice del soggetto, es. "s07"
 let sessione = 1;       // 1 oppure 2
 let stream = null;      // il flusso video della webcam
@@ -22,14 +22,13 @@ let nFoto = 0;          // foto gia' salvate
 let eventi = [];        // eventi keydown/keyup della ripetizione in corso
 let iniziato = false;   // true dopo il primo carattere vero
 let premuti = new Set();// tasti attualmente premuti (per abbinare ogni keyup al suo keydown)
-let usatoBackspace = false; // true se in questa ripetizione e' stato premuto Backspace
+let usatoBackspace = false;
 let testoScritto = "";  // testo nel campo nel momento in cui si preme Invio
-let nProve = 0;         // ripetizioni di prova fatte
-let nValide = 0;        // ripetizioni valide salvate
-let invioInCorso = false; // evita di inviare due volte la stessa ripetizione
+let nProve = 0;
+let nValide = 0;
 
 // ---------- Scorciatoie ----------
-const $ = (id) => document.getElementById(id); // $("campo") al posto di document.getElementById("campo")
+const $ = (id) => document.getElementById(id);
 
 function mostra(id) {
   // Nasconde tutte le schermate e mostra solo quella richiesta.
@@ -44,27 +43,38 @@ function nomeBrowser() {
   if ((m = ua.match(/Edg\/(\d+)/))) return "Edge " + m[1];
   if ((m = ua.match(/Firefox\/(\d+)/))) return "Firefox " + m[1];
   if ((m = ua.match(/Chrome\/(\d+)/))) return "Chrome " + m[1];
-  return ua; // se non lo riconosce, salva il testo intero
+  return ua;
+}
+
+async function messaggioErrore(r) {
+  // FastAPI mette il motivo in "detail": testo per i nostri errori, lista per quelli di validazione.
+  try {
+    const j = await r.json();
+    if (typeof j.detail === "string") return j.detail;
+  } catch (_) { /* risposta non JSON */ }
+  return "errore del server " + r.status;
 }
 
 // ---------- Schermata 1: consenso ----------
 $("accetto").addEventListener("change", () => {
-  $("vai-consenso").disabled = !$("accetto").checked; // il bottone si attiva solo con la spunta
+  $("vai-consenso").disabled = !$("accetto").checked;
 });
 $("vai-consenso").addEventListener("click", () => mostra("dati"));
 
 // ---------- Schermata 2: dati del soggetto ----------
 $("vai-dati").addEventListener("click", async () => {
-  soggetto = $("soggetto").value.trim();            // trim: toglie gli spazi ai bordi
-  sessione = Number($("sessione").value);           // il valore del select e' testo: lo faccio numero
+  soggetto = $("soggetto").value.trim();
+  sessione = Number($("sessione").value);
+  if (soggetto === "") {                             // senza codice l'indirizzo sarebbe /api/subject/ (404)
+    $("err-dati").textContent = "Scrivi il codice che ti ha dato il gruppo, es. s07.";
+    return;
+  }
   // Chiede al server se il codice va bene su QUESTO pc (formato s07 e blocco della postazione),
   // PRIMA di accendere la webcam: un codice sbagliato si scopre subito.
   try {
     const r = await fetch("/api/subject/" + encodeURIComponent(soggetto));
     if (!r.ok) {
-      const err = await r.json();                     // FastAPI mette il motivo in "detail"
-      $("err-dati").textContent = "Codice non valido: " +
-        (typeof err.detail === "string" ? err.detail : "controlla il codice.");
+      $("err-dati").textContent = "Codice non valido: " + (await messaggioErrore(r));
       return;
     }
   } catch (err) {
@@ -76,13 +86,13 @@ $("vai-dati").addEventListener("click", async () => {
     // Chiede il permesso alla webcam. Funziona solo su localhost o HTTPS.
     stream = await navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false,                                  // il microfono non serve
+      audio: false,
     });
   } catch (err) {
     $("err-dati").textContent = "Webcam non disponibile: " + err.message;
     return;
   }
-  $("video").srcObject = stream;                     // collega il flusso al tag <video>
+  $("video").srcObject = stream;
   $("istruzione-foto").textContent = ISTRUZIONI[0];
   $("conta-foto").textContent = `Foto 1 di ${N_FOTO}`;
   mostra("foto");
@@ -91,26 +101,27 @@ $("vai-dati").addEventListener("click", async () => {
 // ---------- Schermata 3: foto ----------
 $("scatta").addEventListener("click", async () => {
   const video = $("video");
-  const canvas = document.createElement("canvas");   // tela invisibile su cui copiare il fotogramma
+  const canvas = document.createElement("canvas");
   canvas.width = video.videoWidth;                   // dimensioni reali del video, non quelle a schermo
   canvas.height = video.videoHeight;
-  canvas.getContext("2d").drawImage(video, 0, 0);    // copia il fotogramma attuale sulla tela
-  // toBlob e' a callback: lo trasformo in Promise per poter usare await.
+  canvas.getContext("2d").drawImage(video, 0, 0);    // il file salvato NON e' a specchio
   const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
 
-  const fd = new FormData();                         // formato "form" con file allegato
+  const fd = new FormData();
   fd.append("subject_id", soggetto);
   fd.append("session", sessione);
   fd.append("file", blob, "foto.jpg");               // il nome "file" deve coincidere con api.py
 
-  $("scatta").disabled = true;                       // evita doppi clic mentre invia
+  $("scatta").disabled = true;
+  $("stato-foto").textContent = "Controllo la foto...";  // la prima volta il detector impiega qualche secondo
   try {
     const r = await fetch("/api/photo", { method: "POST", body: fd });
-    if (!r.ok) throw new Error("errore del server " + r.status);
+    if (!r.ok) throw new Error(await messaggioErrore(r));
   } catch (err) {
-    $("stato-foto").textContent = "Foto non salvata: " + err.message + ". Riprova.";
+    // Es. nessun volto o due persone: il server non l'ha salvata, si rifa' lo scatto.
+    $("stato-foto").textContent = "Foto non salvata. " + err.message + " Riprova.";
     $("scatta").disabled = false;
-    return;                                          // non conta la foto e non va avanti
+    return;
   }
   nFoto++;
   $("stato-foto").textContent = "";
@@ -119,7 +130,7 @@ $("scatta").addEventListener("click", async () => {
     $("istruzione-foto").textContent = ISTRUZIONI[nFoto];
     $("conta-foto").textContent = `Foto ${nFoto + 1} di ${N_FOTO}`;
   } else {
-    stream.getTracks().forEach((t) => t.stop());     // spegne la webcam (si spegne la lucina)
+    stream.getTracks().forEach((t) => t.stop());     // spegne la webcam
     iniziaTasti();
   }
 });
@@ -129,14 +140,13 @@ function iniziaTasti() {
   $("frase").textContent = FRASE;
   $("intro-tasti").textContent =
     `Scrivi la frase e premi Invio. Le prime ${N_PROVA} volte sono di prova, poi ne servono ${N_VALIDE}. ` +
-    "Se sbagli, riscrivila: non usare Backspace.";
+    "Se sbagli, finisci e riscrivila: non usare Backspace, Shift o le frecce.";
   aggiornaStato("");
   mostra("tasti");
-  $("campo").focus();                                // cursore gia' nel campo
+  $("campo").focus();
 }
 
 function aggiornaStato(extra) {
-  // Scrive il contatore e un eventuale messaggio sotto il campo.
   const conta = nProve < N_PROVA
     ? `Prova ${nProve + 1} di ${N_PROVA}`
     : `Ripetizione valida ${nValide + 1} di ${N_VALIDE}`;
@@ -144,7 +154,6 @@ function aggiornaStato(extra) {
 }
 
 function azzera() {
-  // Prepara il campo per una nuova ripetizione.
   eventi = [];
   iniziato = false;
   premuti.clear();
@@ -153,18 +162,38 @@ function azzera() {
   $("campo").value = "";
 }
 
+function sequenzaGiusta(evs) {
+  // Stessa regola di keystrokes() + extract_features() in Python: si accoppiano pressione
+  // e rilascio dello stesso tasto fisico, si ordinano per pressione e i caratteri devono
+  // essere esattamente la frase + Invio. Shift, frecce o tasti in piu' la rendono non valida.
+  const aperti = new Map();
+  const fatti = [];
+  for (const e of [...evs].sort((a, b) => a.t - b.t)) {
+    if (e.type === "down") {
+      if (!aperti.has(e.code)) aperti.set(e.code, e);
+    } else if (aperti.has(e.code)) {
+      fatti.push(aperti.get(e.code));
+      aperti.delete(e.code);
+    }
+  }
+  if (aperti.size > 0) return false;                 // tasto premuto e mai rilasciato
+  fatti.sort((a, b) => a.t - b.t);
+  const attesi = [...FRASE, "Enter"];
+  return fatti.length === attesi.length && fatti.every((e, i) => e.key === attesi[i]);
+}
+
 const campo = $("campo");
 
 campo.addEventListener("keydown", (e) => {
-  if (e.repeat) return;                              // ripetizione automatica del sistema: NON e' una pressione vera
+  if (e.repeat) return;                              // ripetizione automatica del sistema: non e' una pressione vera
   if (!iniziato) {
     if (e.key.length !== 1) return;                  // Tab, Shift, Invio... prima di scrivere: ignorati
-    iniziato = true;                                 // primo carattere vero: da qui si registra
+    iniziato = true;
   }
-  premuti.add(e.code);                               // segna il tasto come premuto
-  if (e.key === "Backspace") usatoBackspace = true;  // la ripetizione non sara' valida
+  premuti.add(e.code);
+  if (e.key === "Backspace") usatoBackspace = true;
   if (e.key === "Enter") testoScritto = campo.value; // fotografa il testo prima dell'invio
-  eventi.push({ type: "down", key: e.key, code: e.code, t: e.timeStamp }); // t GREZZO, senza arrotondare
+  eventi.push({ type: "down", key: e.key, code: e.code, t: e.timeStamp }); // t grezzo, senza arrotondare
 });
 
 campo.addEventListener("keyup", (e) => {
@@ -174,15 +203,11 @@ campo.addEventListener("keyup", (e) => {
   if (e.key === "Enter") fineRipetizione();          // l'Invio rilasciato chiude la ripetizione
 });
 
-// Incolla e trascina disabilitati: devono contare solo i tasti veri.
 campo.addEventListener("paste", (e) => e.preventDefault());
 campo.addEventListener("drop", (e) => e.preventDefault());
 
 async function fineRipetizione() {
-  if (invioInCorso) return;
-  invioInCorso = true;
-  // Valida = testo esattamente uguale alla frase E nessun Backspace (formato_keystroke.md, sezione 4).
-  const valida = testoScritto === FRASE && !usatoBackspace;
+  const valida = testoScritto === FRASE && !usatoBackspace && sequenzaGiusta(eventi);
   const rep = {
     subject_id: soggetto,
     session: sessione,
@@ -192,33 +217,42 @@ async function fineRipetizione() {
     browser: nomeBrowser(),
     events: eventi,
   };
-  azzera(); // subito, cosi' l'utente puo' ricominciare
+  azzera();
 
   if (nProve < N_PROVA) {                            // ripetizioni di prova: non si salvano
     nProve++;
-    aggiornaStato(nProve < N_PROVA ? "" : "da qui si salva.");
-    invioInCorso = false;
+    const nota = valida ? "" : "questa prova aveva un errore. ";
+    aggiornaStato(nota + (nProve < N_PROVA ? "" : "da qui si salva."));
     return;
   }
+
+  // Mentre si salva il campo e' bloccato: senza, un Invio premuto durante il salvataggio
+  // mescolerebbe due ripetizioni negli stessi eventi.
+  campo.disabled = true;
+  aggiornaStato("salvataggio...");
+  let esito = null;
   try {
     const r = await fetch("/api/keystroke", {
       method: "POST",
-      headers: { "Content-Type": "application/json" }, // dice al server che il corpo e' JSON
-      body: JSON.stringify(rep),                       // oggetto JavaScript -> testo JSON
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rep),
     });
-    if (!r.ok) throw new Error("errore del server " + r.status);
+    if (!r.ok) throw new Error(await messaggioErrore(r));
+    esito = await r.json();
   } catch (err) {
     aggiornaStato("non salvata (" + err.message + "), riscrivi la frase.");
-    invioInCorso = false;
-    return;
   }
-  // Salvata anche se sbagliata (valid:false), ma conta solo se valida.
-  if (valida) {
+  campo.disabled = false;
+  azzera();                                          // scarta quello che e' arrivato nel frattempo
+  if (esito === null) { campo.focus(); return; }
+
+  // Conta il giudizio del server: e' lo stesso controllo che fara' l'analisi.
+  if (esito.valid) {
     nValide++;
-    if (nValide >= N_VALIDE) { mostra("fine"); invioInCorso = false; return; }
+    if (nValide >= N_VALIDE) { mostra("fine"); return; }
     aggiornaStato("");
   } else {
-    aggiornaStato("errore o Backspace: riscrivi la frase.");
+    aggiornaStato("errore di battitura o tasto in piu': riscrivi la frase.");
   }
-  invioInCorso = false;
+  campo.focus();                                     // un campo disabilitato perde il focus
 }

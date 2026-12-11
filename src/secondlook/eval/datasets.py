@@ -49,8 +49,8 @@ from pathlib import Path
 
 import numpy as np
 
-# ordine delle colonne nel file CSV del manifest
-MANIFEST_COLUMNS = ["subject_id", "source", "session", "trait", "sample_id", "path", "split"]
+# ordine delle colonne nel file CSV del manifest; "station" = pc della raccolta (vuota per LFW)
+MANIFEST_COLUMNS = ["subject_id", "source", "session", "trait", "sample_id", "path", "split", "station"]
 
 # Copie ufficiali di LFW ospitate su figshare (le stesse usate da scikit-learn).
 # Il sito originale dell'Universita' del Massachusetts e' spesso irraggiungibile.
@@ -179,6 +179,7 @@ def lfw_manifest(root: str | Path = "data/lfw") -> list[dict]:
                 "sample_id": img.stem,           # "Kate_Winslet_0001"
                 "path": img.as_posix(),
                 "split": "",
+                "station": "",                   # solo la nostra raccolta ha una postazione
             })
     return rows
 

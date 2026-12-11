@@ -15,7 +15,7 @@ Progetto d'esame di Biometric Systems, Sapienza Università di Roma.
 | 6a | keystroke: eventi → tempi, template e Manhattan scalata (`keystroke/`) | codice fatto (1 dicembre), collaudato sul benchmark CMU con gli EER dell'articolo; mancano i dati propri |
 | 6b | step-up e fusione (`fusion/`, `scripts/eval_stepup.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU; mancano i dati propri |
 | 7 | zoo di Doddington e Yager-Dunstone (`eval/zoo.py`), aggiornamento del template (`fusion/update.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU; mancano i dati propri |
-| 3 | app di acquisizione (`app/`: FastAPI, pagina con webcam e frase) | fatta (11 dicembre), con la postazione di raccolta per ogni pc |
+| 3 | app di acquisizione (`app/`: FastAPI, pagina con webcam e frase) | fatta (11 dicembre), con la postazione di raccolta per ogni pc e i controlli di foto e keystroke prima del salvataggio |
 | 4, 8 | raccolta, demo | da fare |
 
 ## Requisiti
@@ -45,7 +45,7 @@ Al primo utilizzo insightface scarica automaticamente il pacchetto di modelli `b
 uv run pytest -v
 ```
 
-Devono passare tutti i 79 test. I test sul modello scaricano `buffalo_l` se non è già presente, quindi la prima esecuzione richiede qualche minuto.
+Devono passare tutti i test (155). Alcuni vengono saltati se manca un modello opzionale (MagFace) o Viola-Jones. I test sul modello scaricano `buffalo_l` se non è già presente, quindi la prima esecuzione richiede qualche minuto.
 
 | File di test | Cosa controlla |
 |---|---|
@@ -63,6 +63,7 @@ Devono passare tutti i 79 test. I test sul modello scaricano `buffalo_l` se non 
 | `tests/test_eval_srr.py` | divisione delle persone tuning/test, i quattro criteri, conteggio degli errori, PRR e AUROC per tipo di errore |
 | `tests/test_ten_fold.py` | accuratezza a 10 gruppi di `eval_lfw.py`: conto a mano, soglia mai scelta sul gruppo d'esame |
 | `tests/test_metrics.py` | FAR, FRR, ROC, EER, d′, CMS, DIR, calcolati su esempi piccoli verificabili a mano |
+| `tests/test_app.py` | app di acquisizione: codici e blocchi delle postazioni, `station.json` mancante, manifest vecchio, salvataggio di foto e keystroke, Shift o tasti in più rifiutati dal server, numerazione senza sovrascritture, foto senza volto o non JPEG rifiutate, cancellazione di un soggetto, riscrittura del manifest con `write_manifest`, lettura con `load_keystroke_set` da qualunque cartella |
 | `tests/test_lfw_tools.py` | manifest, lettura di `pairs.txt`, divisione gallery/probe, matrice delle distanze, cache degli embedding, su un mini LFW finto |
 
 I test usano solo dati piccoli o finti e non richiedono LFW.
@@ -262,7 +263,7 @@ uv run python scripts/eval_keystroke.py
 | Manhattan | 0,153 (0,092) | 0,153 (0,092) |
 | Euclidea | 0,171 (0,095) | 0,171 (0,095) |
 
-Con template da poche ripetizioni il keystroke peggiora (EER 21% con 10 ripetizioni, 18% con 20): per questo la registrazione chiede 20 ripetizioni per sessione.
+Con template da poche ripetizioni il keystroke peggiora (EER 21% con 10 ripetizioni, 18% con 20). Il gruppo ha scelto 10 ripetizioni per sessione, per tenere breve la raccolta: il template dei nostri dati si costruisce quindi con 10 ripetizioni. Il dataset provvisorio (`KEY_ENROLL` in `eval/simulated.py`) e la finestra dell'aggiornamento (`WINDOW` in `fusion/update.py`) usano ancora 20 e i risultati provvisori qui sotto sono calcolati così.
 
 ## Step-up e fusione (Fase 6b)
 
@@ -300,12 +301,21 @@ Risultati provvisori: le capre fanno scattare lo step-up più spesso delle pecor
 La raccolta si fa su più pc, uno per membro del gruppo. **Ogni pc, una volta sola, crea il file `data/station.json`** (con il Blocco note) con il nome della postazione e il blocco di codici soggetto che gli spetta:
 
 ```
-pc di Leo        {"station": "pc_leo", "first": 1,  "last": 10}
+primo pc         {"station": "pc_a",   "first": 1,  "last": 10}
 secondo pc       {"station": "pc_b",   "first": 11, "last": 20}
 terzo pc         {"station": "pc_c",   "first": 21, "last": 30}
 ```
 
-Il nome inizia con `pc_` e contiene solo lettere minuscole e numeri. Senza questo file il server non parte. Il codice soggetto deve essere `s` + due cifre e stare nel blocco del pc (sul pc di Leo `s15` è rifiutato); ogni campione porta la postazione nel JSON, nel database e nella colonna `station` del manifest. Uno stesso soggetto fa entrambe le sessioni sullo stesso pc.
+Se la cartella `data` non esiste ancora (dopo un clone non c'è), va creata prima. Da PowerShell, nella cartella SecondLook:
+
+```powershell
+New-Item -ItemType Directory -Force data
+Set-Content data\station.json '{"station": "pc_b", "first": 11, "last": 20}'
+```
+
+Con il Blocco note: "Salva come" → "Tutti i file (*.*)", nome `station.json`, codifica UTF-8, altrimenti il file diventa `station.json.txt`.
+
+Il nome inizia con `pc_` e contiene solo lettere minuscole e numeri (al massimo 10 dopo `pc_`, niente accenti). Senza questo file il server non parte. Il codice soggetto deve essere `s` + due cifre e stare nel blocco del pc (per esempio, sul pc con il blocco 1-10 `s15` è rifiutato); ogni campione porta la postazione nel JSON, nel database e nella colonna `station` del manifest. Uno stesso soggetto fa entrambe le sessioni sullo stesso pc.
 
 ```bash
 uv sync                                            # dopo il git pull: installa fastapi, uvicorn, python-multipart
@@ -313,6 +323,31 @@ uv run uvicorn secondlook.app.api:app --reload     # poi aprire http://localhost
 ```
 
 La webcam funziona solo su `localhost` (o in HTTPS): la raccolta si fa sul pc dove gira il server. I dati restano in `data/`, esclusa da git; per unirli tra i pc non si usa GitHub.
+
+### Controlli prima del salvataggio
+
+La pagina chiede 5 foto e, dopo 2 prove non salvate, 10 ripetizioni valide della frase per sessione. Le ripetizioni sbagliate vengono salvate lo stesso, segnate come non valide e con il motivo (`invalid_reason`), così il tasso di scarto si può riportare nella relazione.
+
+- **keystroke**: una ripetizione è valida solo se il browser la giudica tale (testo esatto, nessun Backspace, nessun tasto in più) **e** `extract_features` la accetta. La pagina conta solo le ripetizioni che il server dichiara valide, quindi ogni soggetto ha davvero 10 ripetizioni utilizzabili per sessione. Mentre una ripetizione si salva, il campo di testo è bloccato;
+- **foto**: deve essere un JPEG leggibile e SCRFD deve trovarci esattamente un volto, con il lato di almeno 100 pixel. Altrimenti la foto non viene salvata e la pagina chiede di rifarla. Alla prima foto il detector impiega qualche secondo a caricarsi.
+
+I numeri dei file non vengono mai riusati e un file esistente non viene mai sovrascritto. `load_keystroke_set` legge i percorsi del manifest rispetto alla radice del repository, quindi gli script funzionano da qualunque cartella.
+
+### Su ogni pc, prima della raccolta
+
+Il test dei timestamp (sezione seguente) va ripetuto **su ogni pc** di raccolta, con lo stesso browser e la stessa versione per tutte le sessioni.
+
+### Ritiro del consenso
+
+```bash
+uv run python scripts/delete_subject.py s07
+```
+
+cancella la cartella del soggetto e le sue righe nel database e nel manifest (chiede conferma; `--yes` per saltarla). Va lanciato sul pc che lo ha raccolto e, se i dati sono già stati mandati, anche sulla copia unita.
+
+### Attenzione nella valutazione: postazione e tastiera
+
+Ogni soggetto fa entrambe le sessioni sullo stesso pc. Due persone di pc diversi differiscono anche per tastiera, webcam e luce, quindi i confronti tra pc diversi sono più facili di quelli veri e farebbero sembrare il FAR più basso. Gli impostori vanno presi dalla stessa postazione, oppure i risultati vanno riportati separati (stessa postazione / postazioni diverse), usando la colonna `station`.
 
 ## Test di precisione dei timestamp
 
@@ -324,7 +359,7 @@ La pagina `tools/timestamp_test.html` fa questa verifica. Si avvia con:
 uv run python -m http.server 8000 --directory tools
 ```
 
-e si apre nel browser da provare all'indirizzo `http://localhost:8000/timestamp_test.html`. Il server serve perché la pagina giri nelle stesse condizioni dell'app, che sarà anch'essa servita da un server. Nella pagina:
+e si apre nel browser da provare all'indirizzo `http://localhost:8000/timestamp_test.html`. Il server serve perché la pagina giri nelle stesse condizioni dell'app, che è anch'essa servita da un server. Nella pagina:
 
 1. **Misura il timer**: stima il passo dell'orologio del browser (`performance.now()`).
 2. Si digita la frase almeno 5 volte, premendo Invio dopo ognuna: la pagina registra `keydown` e `keyup`, stima il passo dei timestamp degli eventi (`event.timeStamp`) e calcola hold e flight time.
@@ -333,7 +368,7 @@ e si apre nel browser da provare all'indirizzo `http://localhost:8000/timestamp_
 
 Tutto è calcolato nel browser e nessun dato lascia il computer. I JSON esportati contengono il ritmo di digitazione di una persona, quindi **non vanno messi nel repository**: se servono vicino al progetto, vanno in `data/`, che è esclusa da git.
 
-Primi risultati (17 novembre 2026, Windows): **Chrome 157** ed **Edge 157** hanno entrambi un passo di 0.1 ms sia per l'orologio sia per gli eventi, con un errore tipico di arrotondamento di circa 0.03 ms. Sono quindi equivalenti per il keystroke (Edge usa lo stesso motore di Chrome). Firefox non è stato ancora provato. Qualunque browser si scelga, va usato con la stessa versione per tutte le sessioni di raccolta, e il test va ripetuto sul computer usato per la raccolta.
+Primi risultati (17 novembre 2026, Windows): **Chrome 157** ed **Edge 157** hanno entrambi un passo di 0.1 ms sia per l'orologio sia per gli eventi, con un errore tipico di arrotondamento di circa 0.03 ms. Sono quindi equivalenti per il keystroke (Edge usa lo stesso motore di Chrome). Firefox non è stato ancora provato. Qualunque browser si scelga, va usato con la stessa versione per tutte le sessioni di raccolta, e il test va ripetuto su ogni computer usato per la raccolta.
 
 Gli eventi vanno sempre letti con `event.timeStamp`, l'istante in cui il browser ha creato l'evento, e non con `performance.now()` dentro il gestore: il ritardo con cui il codice riceve un evento varia e può arrivare a 20-30 ms.
 
@@ -367,6 +402,7 @@ SecondLook/
     app/static/           pagina della raccolta (index.html, capture.js)
   scripts/
     compare_faces.py      distanza tra due foto
+    delete_subject.py     cancella tutti i dati di un soggetto (ritiro del consenso)
     eval_lfw.py           valutazione completa su LFW, con ArcFace o LBP (--method)
     eval_detectors.py     Viola-Jones contro SCRFD: detection rate e cache delle varianti senza allineamento
     eval_hard_impostors.py  caso "impostore molto simile, foto ottima": qualità contro SRR
@@ -382,7 +418,7 @@ SecondLook/
   tools/
     timestamp_test.html   test di precisione dei timestamp del browser
     magface_to_onnx.py    conversione una tantum dei pesi di MagFace da PyTorch a ONNX
-  tests/                  test con pytest (139 test)
+  tests/                  test con pytest (155 test)
   data/                   dati locali, esclusi da git (LFW, cache, risultati, raccolte)
 ```
 
@@ -407,7 +443,10 @@ Tutto ciò che sta in `data/` è escluso da git:
 | benchmark di keystroke CMU | `data/keystroke/cmu/DSL-StrongPasswordData.csv` (da scaricare) |
 | collaudo del keystroke | `data/keystroke/results_keystroke_cmu.json` |
 | step-up: risultati, cache dei login degradati, figure | `data/lfw/results_stepup_<metodo>[_degrade<F>].json`, `data/lfw/logins_degraded_<F>.npz`, `data/lfw/fig_stepup_<metodo>.png` |
-| raccolte del gruppo (volto, keystroke, JSON dei timestamp) | sotto `data/` |
+| postazione di questo pc | `data/station.json` (scritto a mano, uno per pc) |
+| raccolta del gruppo: foto e ripetizioni | `data/own/<soggetto>/<sessione>/face_NN.jpg`, `key_NN.json` |
+| database e manifest della raccolta | `data/secondlook.db`, `data/manifest.csv` |
+| JSON del test dei timestamp | sotto `data/` |
 
 I dati biometrici, le foto e i JSON con il ritmo di digitazione delle persone **non devono finire nel repository**.
 

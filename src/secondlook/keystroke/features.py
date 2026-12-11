@@ -48,6 +48,7 @@ from pathlib import Path
 import numpy as np
 
 from secondlook.eval.datasets import KeystrokeSet
+from secondlook import REPO_ROOT
 
 PHRASE = "ogni persona scrive a modo suo"
 END_KEY = "Enter"
@@ -183,7 +184,19 @@ def extract_features(events: list[dict], phrase: str = PHRASE) -> np.ndarray:
     return np.array(times)
 
 
-def load_keystroke_set(rows: list[dict], phrase: str = PHRASE) -> tuple[KeystrokeSet, dict[str, str]]:
+def _resolve(path: str, root: str | Path | None) -> Path:
+    """Percorso del manifest -> file da aprire.
+
+    I percorsi del manifest sono relativi alla radice del repository ("data/own/s07/1/key_03.json"):
+    si leggono rispetto a root (predefinita: la radice del repository), non alla cartella
+    da cui si lancia lo script. Un percorso assoluto resta com'e'.
+    """
+    p = Path(path)
+    return p if p.is_absolute() else Path(root if root is not None else REPO_ROOT) / p
+
+
+def load_keystroke_set(rows: list[dict], phrase: str = PHRASE,
+                       root: str | Path | None = None) -> tuple[KeystrokeSet, dict[str, str]]:
     """Tanti file JSON della raccolta -> un KeystrokeSet, come quello del benchmark CMU.
 
     COME LO CALCOLA IL CODICE
@@ -203,9 +216,9 @@ def load_keystroke_set(rows: list[dict], phrase: str = PHRASE) -> tuple[Keystrok
     for r in rows:
         if r.get("trait") != "keystroke":
             continue
-        data = json.loads(Path(r["path"]).read_text(encoding="utf-8"))
+        data = json.loads(_resolve(r["path"], root).read_text(encoding="utf-8"))
         if not data.get("valid", True):
-            skipped[r["sample_id"]] = "segnata non valida dall'app"
+            skipped[r["sample_id"]] = data.get("invalid_reason") or "segnata non valida dall'app"
             continue
         try:
             X.append(extract_features(data["events"], phrase))

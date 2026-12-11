@@ -32,8 +32,19 @@
 
   <!-- Schermata 1: consenso -->
   <section id="consenso">
-    <p>Per questo progetto universitario registriamo alcune tue foto del volto e il ritmo con cui digiti una frase.
-       I dati servono solo per la ricerca e restano sul computer del gruppo.</p>
+    <p>Questa raccolta fa parte del progetto d'esame di Biometric Systems (Sapienza Università di Roma).</p>
+    <ul>
+      <li><strong>Cosa registriamo:</strong> 5 foto del tuo volto e il ritmo con cui digiti una frase fissa
+          (10 volte, più 2 prove che non vengono salvate), in due sessioni. Il ritmo è fatto solo dagli istanti
+          in cui premi e rilasci i tasti della frase.</li>
+      <li><strong>Senza nome:</strong> i dati sono legati solo al codice che ti dà il gruppo (es. s07).</li>
+      <li><strong>A cosa servono:</strong> solo a valutare il sistema di riconoscimento del progetto. Le foto non
+          vengono pubblicate né mostrate fuori dal gruppo e dalla docente.</li>
+      <li><strong>Dove restano:</strong> sui computer del gruppo, non online e non nel repository del codice.</li>
+      <li><strong>Per quanto:</strong> li cancelliamo dopo l'esame.</li>
+      <li><strong>Puoi ritirarti:</strong> in qualsiasi momento, anche dopo la raccolta, chiedi a chi ti ha dato
+          il codice di cancellare i tuoi dati, senza dover spiegare perché. Li eliminiamo tutti.</li>
+    </ul>
     <label><input type="checkbox" id="accetto"> Ho letto e acconsento.</label>
     <p><button id="vai-consenso" disabled>Continua</button></p>
   </section>
@@ -54,7 +65,7 @@
     <video id="video" autoplay playsinline muted></video>
     <!-- autoplay: parte da solo; playsinline: niente schermo intero su iPhone; muted: richiesto da alcuni browser -->
     <p><button id="scatta">Scatta</button> <span id="conta-foto"></span></p>
-    <p class="stato" id="stato-foto"></p>
+    <p class="stato" id="stato-foto" aria-live="polite"></p>
   </section>
 
   <!-- Schermata 4: frase -->
