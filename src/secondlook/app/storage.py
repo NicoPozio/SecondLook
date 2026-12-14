@@ -141,9 +141,19 @@ def _numero_successivo(cartella: Path, prefisso: str) -> int:
 
     Si guarda il massimo e non il conteggio: se un file viene tolto a mano,
     il conteggio ridarebbe un numero gia' usato e si sovrascriverebbe un file.
+    Si guardano sia i FILE sia il DATABASE: se la cartella e' stata cancellata a mano
+    (invece di usare scripts/delete_subject.py), nel database restano i vecchi
+    sample_id, e ripartire da 01 farebbe fallire il salvataggio (sample_id e' unico).
+    Es. cartella vuota ma s04_1_face_05 nel database -> 6.
     """
     numeri = [int(m.group(1)) for p in cartella.glob(f"{prefisso}_*")
               if (m := re.fullmatch(rf"{prefisso}_(\d+)\.\w+", p.name))]
+    sessione, soggetto = cartella.name, cartella.parent.name     # .../own/<soggetto>/<sessione>
+    with sqlite3.connect(DB_PATH) as db:
+        for (sid,) in db.execute("SELECT sample_id FROM samples WHERE subject_id = ? AND session = ?",
+                                 (soggetto, int(sessione))):
+            if m := re.fullmatch(rf"{re.escape(soggetto)}_{sessione}_{prefisso}_(\d+)", sid):
+                numeri.append(int(m.group(1)))
     return max(numeri, default=0) + 1
 
 
