@@ -149,6 +149,7 @@ def test_photo_not_jpeg(client, tmp_path):
     assert not (tmp_path / "data/own/s07").exists()
 
 
+@pytest.mark.skip(reason="controllo del volto disattivato in api.photo (15 dicembre): riattivarlo insieme a check_face")
 def test_photo_no_face(client, tmp_path, monkeypatch):
     monkeypatch.setattr(api, "check_face", lambda img: "Nessun volto trovato.")
     r = client.post("/api/photo", data={"subject_id": "s07", "session": 1},

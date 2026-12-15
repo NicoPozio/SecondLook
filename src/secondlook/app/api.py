@@ -162,9 +162,14 @@ def photo(                                         # sincrona: FastAPI la esegue
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise HTTPException(422, "il file non e' un'immagine JPEG leggibile")
-    problem = check_face(img)
-    if problem:
-        raise HTTPException(422, problem)          # non si salva: l'utente rifa' lo scatto
+    # CONTROLLO DEL VOLTO DISATTIVATO (15 dicembre).
+    # check_face carica InsightFace (circa 180 MB) alla prima foto: su un pc lento la pagina
+    # resta ferma su "Controllo la foto..." anche per un minuto, davanti al soggetto.
+    # Il controllo qualita' delle foto (un volto, abbastanza grande) si fa DOPO la raccolta,
+    # sul cloud, come per s01-s03. Per riattivarlo: togliere i # dalle due righe sotto.
+    # problem = check_face(img)
+    # if problem:
+    #     raise HTTPException(422, problem)        # non si salva: l'utente rifa' lo scatto
     return storage.save_photo(subject_id, session, data)
 
 

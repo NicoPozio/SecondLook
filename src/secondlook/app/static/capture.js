@@ -113,7 +113,7 @@ $("scatta").addEventListener("click", async () => {
   fd.append("file", blob, "foto.jpg");               // il nome "file" deve coincidere con api.py
 
   $("scatta").disabled = true;
-  $("stato-foto").textContent = "Controllo la foto...";  // la prima volta il detector impiega qualche secondo
+  $("stato-foto").textContent = "Salvo la foto...";  // controllo del volto disattivato in api.py: e' immediato
   try {
     const r = await fetch("/api/photo", { method: "POST", body: fd });
     if (!r.ok) throw new Error(await messaggioErrore(r));
