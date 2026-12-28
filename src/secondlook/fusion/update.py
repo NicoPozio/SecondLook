@@ -1,4 +1,4 @@
-"""Aggiornamento dei template dopo i login riusciti (Fase 7).
+"""Aggiornamento del template del keystroke dopo i login riusciti (Fase 7).
 
 TEORIA
     Il template si crea alla registrazione, ma la persona cambia nel tempo: scrive piu'
@@ -20,9 +20,6 @@ TEORIA
                    crescono e il sistema la rifiuta sempre di piu'. Sul CMU (sessione 8,
                    politica naive) l'FRR arriva all'85% ricalcolandola e resta intorno al
                    15% tenendola fissa (scripts/eval_update.py --update-scale).
-        volto      MEDIA MOBILE ESPONENZIALE sull'embedding (vettore di lunghezza 1):
-                       t_nuovo = normalizza( (1 - alpha) * t + alpha * x )
-                   alpha = quanto pesa il login nuovo (0.2 = 20%).
 
     Quando si aggiorna (POLITICHE):
         never     mai: il riferimento, mostra la deriva
@@ -39,21 +36,15 @@ ESEMPIO (keystroke, una sola colonna, finestra da 3 invece che da 20)
     arriva 90, accettato e la politica lo permette:
     finestra   [102,  98,  90]   media  96.7      (il 100 piu' vecchio esce)
 
-ESEMPIO (volto, 2 dimensioni invece di 512, alpha = 0.2)
-    t = (1, 0),  x = (0.6, 0.8)
-    0.8 * (1, 0) + 0.2 * (0.6, 0.8) = (0.92, 0.16)     lunghezza 0.934
-    normalizza: (0.92 / 0.934, 0.16 / 0.934) = (0.985, 0.171)
-
 COSA C'E' IN QUESTO FILE
-    POLICIES          i nomi delle tre politiche
+    POLICIES          i nomi delle quattro politiche
     should_update     la regola: si aggiorna o no questo login?
     KeystrokeWindow   template del keystroke a finestra mobile, che ricorda anche
                       quali campioni erano di un impostore (per misurare la contaminazione)
-    update_face       un passo di media mobile sull'embedding del volto
 
 MAPPA DELLE CHIAMATE
     KeystrokeWindow -> keystroke/matcher.make_template
-    Chi usa questo file da fuori: scripts/eval_update.py, tests/test_update.py
+    Chi usa questo file da fuori: scripts/eval_update.py, scripts/eval_own.py, tests/test_update.py
 """
 from __future__ import annotations
 
@@ -65,7 +56,6 @@ from secondlook.keystroke.matcher import KeystrokeTemplate, make_template, score
 
 POLICIES = ("never", "naive", "cautious", "anchor")
 WINDOW = 20      # ripetizioni nel template del keystroke, come alla registrazione
-ALPHA = 0.2      # peso del login nuovo nell'aggiornamento del volto
 
 
 def should_update(policy: str, accepted: bool, confident: bool, anchored: bool = True) -> bool:
@@ -82,7 +72,7 @@ def should_update(policy: str, accepted: bool, confident: bool, anchored: bool =
                   di accettazione calcolata contro il template della registrazione)
     RESTITUISCE : bool
     SOLLEVA     : ValueError se la politica non esiste
-    CHIAMATA DA : scripts/eval_update.py, tests/test_update.py
+    CHIAMATA DA : scripts/eval_update.py, scripts/eval_own.py, tests/test_update.py
     """
     if policy == "never":
         return False
@@ -154,22 +144,4 @@ class KeystrokeWindow:
         return float(np.mean(np.abs(t.mean - t0.mean) / t0.scale))
 
 
-def update_face(template: np.ndarray, probe: np.ndarray, alpha: float = ALPHA) -> np.ndarray:
-    """Un passo di media mobile esponenziale sull'embedding del volto.
-
-    COME LO CALCOLA IL CODICE
-        v = (1 - alpha) * template + alpha * probe
-        restituisce v / lunghezza(v)  (ArcFace lavora con vettori di lunghezza 1)
-    ESEMPIO: vedi in cima al file, (1, 0) e (0.6, 0.8) -> (0.985, 0.171)
-    INPUT       : template, probe = embedding (stessa lunghezza); alpha tra 0 e 1
-    RESTITUISCE : il nuovo template, di lunghezza 1
-    SOLLEVA     : ValueError se alpha e' fuori da [0, 1]
-    CHIAMATA DA : scripts/eval_update.py, tests/test_update.py
-    """
-    if not 0.0 <= alpha <= 1.0:
-        raise ValueError(f"alpha deve stare tra 0 e 1, non {alpha}")
-    v = (1.0 - alpha) * np.asarray(template, dtype=float) + alpha * np.asarray(probe, dtype=float)
-    return v / np.linalg.norm(v)
-
-
-__all__ = ["POLICIES", "WINDOW", "ALPHA", "should_update", "KeystrokeWindow", "update_face"]
+__all__ = ["POLICIES", "WINDOW", "should_update", "KeystrokeWindow"]

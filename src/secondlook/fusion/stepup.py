@@ -40,8 +40,8 @@ COSA C'E' IN QUESTO FILE
 
 MAPPA DELLE CHIAMATE
     decide -> fusion.normalize.Normalizer;  outcomes
-    Chi usa questo file da fuori: (poi) scripts/eval_stepup.py, l'API di login (Fase 8),
-    tests/test_stepup.py
+    Chi usa questo file da fuori: fusion/tuning.py, scripts/eval_own.py, l'API di
+    login (Fase 8), tests/test_stepup.py
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def fused_scores(d1, s_key, policy: StepupPolicy) -> np.ndarray:
         N(S_key) = (80 - 10) / 90       = 0.7778
         S_fuso   = 0.5 * 0.4375 + 0.5 * 0.7778 = 0.6076
 
-    CHIAMATA DA : decide, (poi) scripts/eval_stepup.py
+    CHIAMATA DA : decide, fusion/tuning.py, scripts/eval_own.py
     """
     return policy.w * policy.norm_face(d1) + (1 - policy.w) * policy.norm_key(s_key)
 
@@ -103,7 +103,7 @@ def decide(candidates, d1, reliability, s_key, policy: StepupPolicy):
     RESTITUISCE : (accepted_as, stepped): accepted_as = array con il candidato dove il login
                   e' accettato e None dove e' rifiutato; stepped = array di True/False
     CHIAMA      : fused_scores
-    CHIAMATA DA : (poi) scripts/eval_stepup.py, l'API di login, tests/test_stepup.py
+    CHIAMATA DA : fusion/tuning.py, scripts/eval_own.py, l'API di login, tests/test_stepup.py
     """
     candidates = np.asarray(candidates, dtype=object)
     d1 = np.asarray(d1, dtype=float)
@@ -130,7 +130,7 @@ def outcomes(accepted_as, true_ids, stepped) -> dict:
     INPUT       : accepted_as (da decide); true_ids = identita' vera, None per gli
                   sconosciuti; stepped (da decide)
     RESTITUISCE : dizionario con conteggi e tassi (FAR, FRR, step_up_rate, ...)
-    CHIAMATA DA : (poi) scripts/eval_stepup.py, tests/test_stepup.py
+    CHIAMATA DA : fusion/tuning.py, scripts/eval_own.py, tests/test_stepup.py
     """
     acc = np.asarray(accepted_as, dtype=object)
     true = np.asarray(true_ids, dtype=object)

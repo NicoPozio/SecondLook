@@ -12,7 +12,7 @@ USO (dalla cartella SecondLook, dopo tools/merge_collections.py)
 COSA FA
     1. foto ORIGINALI (tutte, sessione 1 e 2): un vettore per foto con dentro
            ArcFace (512 numeri), LBP (2891), qualita' SP/SI/SY (5), MagFace (1)
-       e' la stessa funzione usata per LFW: eval.simulated.login_vector
+       li calcola photo_vector (face/vector.py), dallo stesso ritaglio del volto
     2. foto di login ROVINATE (solo sessione 2), per tre livelli: il volto viene ridotto a
        13, 11 e 9 pixel di larghezza e poi riportato alla dimensione di partenza. Sono le stesse
        larghezze dei login LFW a 1/8, 1/10 e 1/12, quindi i risultati si possono confrontare.
@@ -28,7 +28,7 @@ COSA SCRIVE (data/ e' esclusa da git: i vettori sono dati biometrici)
     Se lo si interrompe, al riavvio riparte da dove era arrivato.
 
 MAPPA DELLE CHIAMATE
-    main -> face_width, eval.simulated.degrade, eval.simulated.login_vector, EmbeddingCache
+    main -> degrade_factor, face.vector.degrade, face.vector.photo_vector, EmbeddingCache
 """
 
 from __future__ import annotations
@@ -36,12 +36,11 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from pathlib import Path
 
 from secondlook import REPO_ROOT
 from secondlook.eval.datasets import read_manifest
 from secondlook.eval.matrices import EmbeddingCache
-from secondlook.eval.simulated import degrade, login_vector
+from secondlook.face.vector import degrade, photo_vector
 
 LEVELS = (13, 11, 9)          # larghezza del volto in pixel nei login rovinati
 OUT = REPO_ROOT / "data" / "own_results"
@@ -95,7 +94,7 @@ def main() -> None:
             width[name] = int(box[2] - box[0])
         if px is not None:
             img = degrade(img, degrade_factor(width[name], px))
-        caches[px].vectors[name] = login_vector(img, embedder, magface, select="largest")
+        caches[px].vectors[name] = photo_vector(img, embedder, magface)
         minutes = (time.time() - start) / 60
         stop = args.max_minutes is not None and minutes > args.max_minutes
         if n % 20 == 0 or n == len(todo) or stop:

@@ -1,8 +1,8 @@
-"""Test di fusion/update.py: le politiche, la finestra del keystroke, il passo del volto."""
+"""Test di fusion/update.py: le politiche e la finestra del keystroke."""
 import numpy as np
 import pytest
 
-from secondlook.fusion.update import KeystrokeWindow, should_update, update_face
+from secondlook.fusion.update import KeystrokeWindow, should_update
 
 
 def test_politiche():
@@ -61,13 +61,3 @@ def test_scala_fissa_o_ricalcolata():
 def test_finestra_troppo_corta():
     with pytest.raises(ValueError):
         KeystrokeWindow(np.ones((5, 2)), size=20)
-
-
-def test_passo_volto_esempio_del_docstring():
-    t = update_face(np.array([1.0, 0.0]), np.array([0.6, 0.8]), alpha=0.2)
-    assert t == pytest.approx([0.985, 0.171], abs=1e-3)
-    assert np.linalg.norm(t) == pytest.approx(1.0)
-    # alpha = 0 lascia il template com'era
-    assert update_face(np.array([1.0, 0.0]), np.array([0.0, 1.0]), alpha=0.0) == pytest.approx([1.0, 0.0])
-    with pytest.raises(ValueError):
-        update_face(np.array([1.0, 0.0]), np.array([0.0, 1.0]), alpha=1.5)

@@ -33,7 +33,7 @@ COSA SCRIVE : data/own_results/results_own.json (esclusa da git)
 MAPPA DELLE CHIAMATE
     main -> load_own -> phase2, phase5, phase6a, phase6b, phase7
     Le formule non sono riscritte: si usano le stesse funzioni di LFW e CMU
-    (metrics, srr, matcher, stepup, zoo, update, eval_srr, eval_stepup).
+    (metrics, srr, matcher, stepup, tuning, zoo, update, eval_srr).
 """
 
 from __future__ import annotations
@@ -49,21 +49,23 @@ import numpy as np
 from eval_keystroke import METHODS, distances
 from eval_lfw import distance_matrix
 from eval_srr import criteria_scores
-from eval_stepup import ESTIMATORS, RATES, TARGET_FAR, choose_w, threshold_at_far, tune_policy
 from secondlook import REPO_ROOT
 from secondlook.eval.datasets import read_manifest
 from secondlook.eval.matrices import EmbeddingCache
 from secondlook.eval.metrics import auroc, cms_curve, decidability, dir_at_false_alarm, eer, prr
-from secondlook.eval.simulated import PARTS
 from secondlook.eval.zoo import doddington, user_stats, yager_dunstone
 from secondlook.face.quality import pitch_norm, score_pose
+from secondlook.face.vector import PARTS
 from secondlook.fusion.normalize import fit
 from secondlook.fusion.stepup import decide, outcomes
+from secondlook.fusion.tuning import TARGET_FAR, choose_w, threshold_at_far, tune_policy
 from secondlook.fusion.update import KeystrokeWindow, should_update
 from secondlook.keystroke.features import load_keystroke_set
 from secondlook.keystroke.matcher import make_template, scores
 from secondlook.reliability.srr import critical_phi
 
+ESTIMATORS = ("relative", "density", "margin", "threshold", "weibull", "sp", "si", "sy", "magface")
+RATES = np.round(np.linspace(0, 1, 21), 2)       # quote di step-up provate sul tuning
 N_SPLITS = 200                       # divisioni tuning/test
 LEVELS = (None, 13, 11, 9)           # foto originali, poi volto di 13, 11 e 9 pixel
 LABEL = {None: "originali", 13: "volto 13 px", 11: "volto 11 px", 9: "volto 9 px"}
@@ -380,7 +382,7 @@ def logins(own: Own, method: str, level) -> dict:
 
 
 def one_split(lg: dict, tun_people: set, target: float = TARGET_FAR) -> dict:
-    """Regola tutto su 9 persone e misura sulle altre 9: stessi passi di eval_stepup.simulate."""
+    """Regola tutto su 9 persone e misura sulle altre 9."""
     tun = np.isin(lg["person"], list(tun_people))
     s1_tun = np.isin(lg["s1"]["person"], list(tun_people))
     rel_all = {k: v[lg["idx"]] for k, v in with_pose(lg["s1"], s1_tun).items()}

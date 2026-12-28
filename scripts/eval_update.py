@@ -54,8 +54,8 @@ from pathlib import Path
 
 import numpy as np
 
-from eval_stepup import threshold_at_far
 from secondlook.eval.datasets import CMU_FILE, cmu_keystroke
+from secondlook.fusion.tuning import threshold_at_far
 from secondlook.fusion.update import POLICIES, WINDOW, KeystrokeWindow, should_update
 from secondlook.keystroke.matcher import scores
 

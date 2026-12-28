@@ -1,16 +1,9 @@
-"""Test di scripts/eval_stepup.py: soglie a parita' di FAR e degradazione delle foto."""
-
-import sys
-from pathlib import Path
+"""Test di fusion/tuning.py: soglie a parita' di FAR."""
 
 import numpy as np
-import pytest
 
-from secondlook.eval.simulated import degrade
 from secondlook.fusion.normalize import Normalizer
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from eval_stepup import average, threshold_at_far, threshold_for_count, tune_policy  # noqa: E402
+from secondlook.fusion.tuning import choose_w, threshold_at_far, threshold_for_count, tune_policy
 
 
 def test_threshold_for_count_by_hand():
@@ -43,21 +36,14 @@ def test_tune_policy_keeps_far():
     assert entered == 2
 
 
-def test_degrade_keeps_size_and_removes_detail():
+def test_choose_w_prefers_the_trait_that_separates():
+    # il keystroke separa registrati e sconosciuti, il volto no: conviene il peso piu' basso del volto
     rng = np.random.default_rng(0)
-    img = rng.integers(0, 256, (250, 250, 3), dtype=np.uint8)   # rumore: tutto dettaglio fine
-    out = degrade(img, 8)
-    assert out.shape == img.shape and out.dtype == img.dtype
-    assert out.std() < img.std() / 3                            # il dettaglio fine sparisce
-    assert degrade(img, 1) is img                               # fattore 1: nessuna degradazione
-
-
-def test_average_over_seeds():
-    def run(frr):
-        point = {"target_rate": 0.2, "step_up_rate": 0.2, "FRR": frr, "FAR": 0.05, "swaps_accepted": 0}
-        return {"curves": {"relative": [point]}, "references": {"face_only": point}}
-    m = average([run(f) for f in (0.153, 0.161, 0.127, 0.144, 0.169)])
-    p = m["curves"]["relative"][0]
-    assert m["n_seeds"] == 5
-    assert p["FRR"] == pytest.approx(0.1508)                       # media
-    assert p["FRR_sd"] == pytest.approx(np.std([0.153, 0.161, 0.127, 0.144, 0.169], ddof=1))
+    n = 40
+    unknown = np.r_[np.zeros(n, bool), np.ones(n, bool)]
+    true = np.array(["a"] * n + [None] * n, dtype=object)
+    cand = np.array(["a"] * 2 * n, dtype=object)
+    d1 = rng.uniform(0, 1, 2 * n)
+    s_key = np.r_[rng.uniform(0.0, 0.3, n), rng.uniform(0.6, 1.0, n)]
+    unit = Normalizer("minmax", 0.0, 1.0)
+    assert choose_w(d1, s_key, unknown, true, cand, 0.5, unit, unit, 0.05) == 0.3

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import eval_own as eo  # noqa: E402
 from embed_own import degrade_factor  # noqa: E402
 
-from secondlook.eval.simulated import LOGIN_VECTOR_SIZE, PARTS  # noqa: E402
+from secondlook.face.vector import PARTS, VECTOR_SIZE  # noqa: E402
 
 
 def fake(noise=0.3, n=14, seed=0):
@@ -22,7 +22,7 @@ def fake(noise=0.3, n=14, seed=0):
     for p in people:
         centre, rhythm = rng.normal(size=512), rng.uniform(80, 200, 91)
         for s in (1, 2):
-            v = np.zeros((5, LOGIN_VECTOR_SIZE))
+            v = np.zeros((5, VECTOR_SIZE))
             v[:, :512] = centre + noise * rng.normal(size=(5, 512))
             v[:, 512:3403] = np.abs(rng.normal(size=(5, 2891)))
             v[:, 3403:3408] = rng.uniform(0.2, 0.9, (5, 5))

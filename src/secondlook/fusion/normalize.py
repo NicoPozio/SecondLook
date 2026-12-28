@@ -35,7 +35,7 @@ COSA C'E' IN QUESTO FILE
 
 MAPPA DELLE CHIAMATE
     fit -> Normalizer;  Normalizer.__call__
-    Chi usa questo file da fuori: (poi) fusion/stepup.py, scripts/eval_stepup.py,
+    Chi usa questo file da fuori: fusion/stepup.py, scripts/eval_own.py,
     tests/test_normalize.py
 """
 
@@ -95,7 +95,7 @@ def fit(method: str, scores, genuine=None) -> Normalizer:
     RESTITUISCE : Normalizer
     SOLLEVA     : ValueError se il metodo e' sconosciuto, se mancano i genuini per tanh,
                   o se i punteggi sono tutti uguali (si dividerebbe per zero)
-    CHIAMATA DA : (poi) fusion/stepup.py, scripts/eval_stepup.py, tests/test_normalize.py
+    CHIAMATA DA : fusion/stepup.py, scripts/eval_own.py, tests/test_normalize.py
     """
     s = np.asarray(scores, dtype=float)
     if method == "minmax":

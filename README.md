@@ -13,8 +13,8 @@ Progetto d'esame di Biometric Systems, Sapienza Università di Roma.
 | 2 | metriche, caricamento di LFW, matrici delle distanze, valutazione di ArcFace e LBP su LFW | fatto: ArcFace 99,83 %, LBP 66,00 % di accuratezza su LFW |
 | 5 | stimatori di affidabilità: SRR (`reliability/srr.py`) valutato su LFW | fatta (27 novembre): SRR, margine, Weibull, qualità (SP, SI, SY), incertezza appresa (MagFace), PRR/AUROC, Viola-Jones, impostore con foto ottima |
 | 6a | keystroke: eventi → tempi, template e Manhattan scalata (`keystroke/`) | codice fatto (1 dicembre), collaudato sul benchmark CMU con gli EER dell'articolo; sui dati propri EER 8,9 % (28 dicembre) |
-| 6b | step-up e fusione (`fusion/`, `scripts/eval_stepup.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU e poi sui dati propri (28 dicembre) |
-| 7 | zoo di Doddington e Yager-Dunstone (`eval/zoo.py`), aggiornamento del template (`fusion/update.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU e poi sui dati propri (28 dicembre) |
+| 6b | step-up e fusione (`fusion/`) | fatta sui dati propri (28 dicembre) |
+| 7 | zoo di Doddington e Yager-Dunstone (`eval/zoo.py`), aggiornamento del template (`fusion/update.py`) | fatta sui dati propri (28 dicembre); l'aggiornamento anche sulle 8 sessioni del CMU |
 | 3 | app di acquisizione (`app/`: FastAPI, pagina con webcam e frase) | fatta (11 dicembre), con la postazione di raccolta per ogni pc e i controlli di foto e keystroke prima del salvataggio |
 | 4 | raccolta propria e unione delle tre postazioni (`tools/merge_collections.py`) | fatta (28 dicembre): 18 persone, 180 foto, 360 ripetizioni valide |
 | 8 | demo | da fare |
@@ -264,36 +264,26 @@ uv run python scripts/eval_keystroke.py
 | Manhattan | 0,153 (0,092) | 0,153 (0,092) |
 | Euclidea | 0,171 (0,095) | 0,171 (0,095) |
 
-Con template da poche ripetizioni il keystroke peggiora (EER 21% con 10 ripetizioni, 18% con 20). Il gruppo ha scelto 10 ripetizioni per sessione, per tenere breve la raccolta: il template dei nostri dati si costruisce quindi con 10 ripetizioni. Il dataset provvisorio (`KEY_ENROLL` in `eval/simulated.py`) e la finestra dell'aggiornamento (`WINDOW` in `fusion/update.py`) usano ancora 20 e i risultati provvisori qui sotto sono calcolati così.
+Con template da poche ripetizioni il keystroke peggiora (EER 21% con 10 ripetizioni, 18% con 20). Il gruppo ha scelto 10 ripetizioni per sessione, per tenere breve la raccolta: il template dei nostri dati si costruisce quindi con 10 ripetizioni. La finestra dell'aggiornamento sul CMU (`WINDOW` in `fusion/update.py`) è invece di 20.
 
 ## Step-up e fusione (Fase 6b)
 
 `fusion/normalize.py` normalizza S_face e S_key (min-max, z-score o tanh, parametri sul tuning); `fusion/stepup.py` decide il login: se l'affidabilità del volto è sotto la soglia τ scatta lo step-up e si fondono i due punteggi (somma pesata), altrimenti decide il solo volto. FAR = sconosciuti che entrano; FRR = registrati che non entrano come sé stessi; gli scambi accettati si contano anche a parte.
 
-Finché non ci sono i dati della raccolta, `eval/simulated.py` costruisce un dataset **provvisorio**: 40 utenti registrati di LFW con il keystroke di una persona del CMU, più 240 sconosciuti di LFW. `scripts/eval_stepup.py` sceglie le soglie sul tuning a FAR 5%, prova ogni stimatore della Fase 5 con 21 quote di step-up, ripete su 5 semi e salva `data/lfw/results_stepup_<metodo>[_degrade<F>].json`; con `--degrade F` le foto di login hanno la risoluzione ridotta di F volte. `experiments/plot_stepup.py` disegna il grafico chiave (serve `matplotlib`).
-
-```bash
-uv run python scripts/eval_stepup.py                  # foto originali
-uv run python scripts/eval_stepup.py --degrade 10     # login a risoluzione 1/10
-uv run python experiments/plot_stepup.py
-```
-
-Risultati provvisori (ArcFace, FRR media su 5 semi a FAR 5%): con foto originali 0,1% sia col solo volto sia sempre con il keystroke (il volto non sbaglia: lo step-up non serve); con login a risoluzione 1/8, 1/10 e 1/12 si passa da 4,6 a 3,9%, da 19,7 a 13,0% e da 53,6 a 40,3%. Con foto degradate i criteri sulla foto (MagFace) mandano allo step-up i login giusti meglio dei criteri sulle distanze.
+`fusion/tuning.py` sceglie sul gruppo di tuning le soglie (FAR 5%) e il peso del volto nella fusione. La valutazione è in `scripts/eval_own.py --phase 6b`: prova ogni stimatore della Fase 5 con 21 quote di step-up (vedi "Risultati sulla raccolta propria").
 
 ## Zoo e aggiornamento del template (Fase 7)
 
-`eval/zoo.py` calcola per ogni utente tre distanze medie (genuino, bersaglio, attaccante) e lo classifica con lo zoo di Doddington (capre, agnelli, lupi, pecore) e con le classi di Yager e Dunstone (camaleonti, fantasmi, colombe, vermi), con i quartili. `scripts/eval_zoo.py` lo applica al volto (40 registrati del dataset provvisorio, login a risoluzione 1/10) e al keystroke (51 persone del CMU) e guarda per ogni classe quanto spesso scatta lo step-up.
+`eval/zoo.py` calcola per ogni utente tre distanze medie (genuino, bersaglio, attaccante) e lo classifica con lo zoo di Doddington (capre, agnelli, lupi, pecore) e con le classi di Yager e Dunstone (camaleonti, fantasmi, colombe, vermi), con i quartili. `scripts/eval_own.py --phase 7` lo applica al volto e al keystroke delle stesse 18 persone e guarda per ogni classe quanto spesso scatta lo step-up.
 
-`fusion/update.py` aggiorna i template dopo i login accettati: il keystroke con una finestra mobile delle ultime 20 ripetizioni accettate (si aggiorna la media; la variabilità resta quella della registrazione, perché ricalcolata solo sugli accettati si restringe e fa salire l'FRR), il volto con una media mobile sull'embedding (α = 0,2). Le politiche sono: mai, ingenua (ogni login accettato), prudente (solo login accettati senza step-up, cioè con SRR alto) e àncora (prudente e in più vicino al template originale). `scripts/eval_update.py` le confronta sulle 8 sessioni vere del CMU; `scripts/eval_update_system.py` sul sistema completo, con un ordine dei login finto (LFW non ha date) e con la ritaratura delle soglie su un insieme fisso di impostori di riferimento.
+`fusion/update.py` aggiorna il template del keystroke dopo i login accettati, con una finestra mobile delle ultime ripetizioni accettate (si aggiorna la media; la variabilità resta quella della registrazione, perché ricalcolata solo sugli accettati si restringe e fa salire l'FRR). Le politiche sono: mai, ingenua (ogni login accettato), prudente (solo login molto vicini al template) e àncora (prudente e in più vicino al template originale). `scripts/eval_update.py` le confronta sulle 8 sessioni del CMU.
 
 ```bash
-uv run python scripts/eval_zoo.py                 # zoo e step-up per classe
 uv run python scripts/eval_update.py              # keystroke, sessione dopo sessione (CMU)
-uv run python scripts/eval_update_system.py       # sistema completo, login dopo login
 uv run python experiments/plot_update.py
 ```
 
-Risultati provvisori: le capre fanno scattare lo step-up più spesso delle pecore (13,2% contro 3,9% a 1/10); gli agnelli attirano gli sconosciuti (a 1/12, da verificare sui dati veri). Aggiornare abbassa molto l'FRR (CMU, sessione 8: da 77,5% a 14,7% con la politica ingenua), ma il FAR sale anche senza impostori nel template, perché le soglie fissate all'inizio non valgono più. Nel sistema completo la combinazione àncora + ritaratura riporta il FAR al 4,5% con FRR 15,3% (contro 18,1% senza aggiornamento) e quasi nessun aggiornamento contaminato.
+Sul CMU aggiornare abbassa molto l'FRR (sessione 8: da 77,5% a 14,7% con la politica ingenua), ma il FAR sale anche senza impostori nel template, perché le soglie fissate all'inizio non valgono più.
 
 ## App di acquisizione (Fase 3)
 
@@ -370,6 +360,7 @@ Ogni soggetto fa entrambe le sessioni sullo stesso pc. Due persone di pc diversi
 uv run python tools/merge_collections.py    # unisce le tre raccolte
 uv run python scripts/embed_own.py          # vettori delle foto, una volta sola (circa un'ora e mezza su un portatile)
 uv run python scripts/eval_own.py           # tutti i risultati; --phase 2, 5, 6a, 6b o 7 per una fase sola
+uv run python experiments/plot_own.py       # le figure
 ```
 
 18 persone. Sessione 1 = registrazione (5 foto in gallery, template da 10 ripetizioni), sessione 2 = login (5 foto, 10 ripetizioni). Con più foto in gallery conta la più vicina. Ogni login si legge due volte: con la persona in gallery (registrato) e senza (sconosciuto). Le soglie si scelgono su 9 persone e si misurano sulle altre 9, media su 200 divisioni. Nei login rovinati il volto è ridotto a 13, 11 e 9 pixel, come in LFW a 1/8, 1/10 e 1/12.
@@ -441,12 +432,13 @@ SecondLook/
     reliability/srr.py    SRR: relative distance, density ratio, valore critico, normalizzazione
     reliability/margin.py margine top-1/top-2 e distanza dalla soglia
     reliability/metarecognition.py  meta-recognition di Weibull sulla coda delle distanze
-    eval/simulated.py     dataset di login PROVVISORIO (volti LFW + keystroke CMU) e foto di login degradate
+    face/vector.py        tutti i vettori di una foto in un passaggio solo, e foto di login rovinate
     keystroke/features.py dagli eventi dell'app (keydown/keyup) ai 91 tempi della frase
     keystroke/matcher.py  template del keystroke e distanza di Manhattan scalata (S_key)
     fusion/normalize.py   normalizzazione dei punteggi: min-max, z-score, tanh
     fusion/stepup.py      politica di step-up, fusione, decisione e conteggio degli errori
-    fusion/update.py      aggiornamento dei template: politiche, finestra mobile del keystroke, media mobile del volto
+    fusion/tuning.py      soglie a FAR fissato e peso della fusione, scelti sul tuning
+    fusion/update.py      aggiornamento del template del keystroke: politiche e finestra mobile
     eval/zoo.py           zoo di Doddington e classi di Yager e Dunstone
     app/api.py            server FastAPI dell'app di acquisizione (pagina, foto, keystroke, controllo del codice)
     app/storage.py        salvataggio in data/own, SQLite e manifest; postazione da data/station.json
@@ -458,21 +450,18 @@ SecondLook/
     eval_detectors.py     Viola-Jones contro SCRFD: detection rate e cache delle varianti senza allineamento
     eval_hard_impostors.py  caso "impostore molto simile, foto ottima": qualità contro SRR
     eval_keystroke.py     collaudo del matcher sul benchmark CMU
-    eval_stepup.py        simulazione del login completo con step-up (dati provvisori, 5 semi)
-    eval_zoo.py           zoo del volto e del keystroke e step-up per classe
     eval_update.py        aggiornamento del template del keystroke, sessione dopo sessione (CMU)
-    eval_update_system.py aggiornamento dei template nel sistema completo (dati provvisori)
     eval_srr.py           valutazione di SRR, margine, Weibull e qualità su LFW (valore critico sul tuning; errori, PRR e AUROC sul test)
     embed_own.py          vettori di tutte le foto della raccolta propria, anche rovinate (una volta sola)
     eval_own.py           tutte le fasi sulla raccolta propria
   experiments/
-    plot_stepup.py        grafico chiave: secondi controlli contro errore finale
-    plot_update.py        figure dell'aggiornamento del template (CMU e sistema completo)
+    plot_own.py           figure della raccolta propria: affidabilità, step-up, zoo
+    plot_update.py        figura dell'aggiornamento del template sul CMU
   tools/
     timestamp_test.html   test di precisione dei timestamp del browser
     magface_to_onnx.py    conversione una tantum dei pesi di MagFace da PyTorch a ONNX
     merge_collections.py  unione delle tre raccolte in data/own_all con un manifest unico
-  tests/                  test con pytest (166 test)
+  tests/                  test con pytest (163 test)
   data/                   dati locali, esclusi da git (LFW, cache, risultati, raccolte)
 ```
 
@@ -496,11 +485,10 @@ Tutto ciò che sta in `data/` è escluso da git:
 | risultati della valutazione | `data/lfw/results_arcface.json`, `data/lfw/results_lbp.json`, `data/lfw/results_srr_<metodo>.json` |
 | benchmark di keystroke CMU | `data/keystroke/cmu/DSL-StrongPasswordData.csv` (da scaricare) |
 | collaudo del keystroke | `data/keystroke/results_keystroke_cmu.json` |
-| step-up: risultati, cache dei login degradati, figure | `data/lfw/results_stepup_<metodo>[_degrade<F>].json`, `data/lfw/logins_degraded_<F>.npz`, `data/lfw/fig_stepup_<metodo>.png` |
 | postazione di questo pc | `data/station.json` (scritto a mano, uno per pc) |
 | raccolta del gruppo: foto e ripetizioni | `data/own/<soggetto>/<sessione>/face_NN.jpg`, `key_NN.json` |
 | raccolte degli altri pc, raccolta unita con il suo manifest | `data/raccolta/*.zip`, `data/own_all/` |
-| vettori e risultati della raccolta propria | `data/own_results/` |
+| vettori, risultati e figure della raccolta propria | `data/own_results/` |
 | database e manifest della raccolta | `data/secondlook.db`, `data/manifest.csv` |
 | JSON del test dei timestamp | sotto `data/` |
 

@@ -41,7 +41,7 @@ COSA C'E' IN QUESTO FILE
 
 MAPPA DELLE CHIAMATE
     user_stats -> doddington, yager_dunstone
-    Chi usa questo file da fuori: scripts/eval_zoo.py, tests/test_zoo.py
+    Chi usa questo file da fuori: scripts/eval_own.py, tests/test_zoo.py
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def user_stats(dist, probe_ids, template_ids) -> UserStats:
     ESEMPIO : vedi il commento in cima al file (Anna, Bruno, Carla)
     INPUT       : dist = matrice (n_prove x n_template); probe_ids, template_ids = identita'
     RESTITUISCE : UserStats
-    CHIAMATA DA : scripts/eval_zoo.py, tests/test_zoo.py
+    CHIAMATA DA : scripts/eval_own.py, tests/test_zoo.py
     """
     dist = np.asarray(dist, dtype=float)
     p = np.asarray(probe_ids, dtype=object)
@@ -124,7 +124,7 @@ def doddington(s: UserStats, q: float = QUARTILE) -> dict:
         pecora: Anna
 
     RESTITUISCE : {"goats": [...], "lambs": [...], "wolves": [...], "sheep": [...]}
-    CHIAMATA DA : scripts/eval_zoo.py, tests/test_zoo.py
+    CHIAMATA DA : scripts/eval_own.py, tests/test_zoo.py
     """
     users = np.array(s.users, dtype=object)
     goats = s.genuine >= np.quantile(s.genuine, 1 - q)
@@ -150,7 +150,7 @@ def yager_dunstone(s: UserStats, q: float = QUARTILE) -> dict:
         Bruno lontano da se' (0.55 >= 0.435), impostore 0.79 non agli estremi -> nessuna
 
     RESTITUISCE : {"chameleons": [...], "phantoms": [...], "doves": [...], "worms": [...]}
-    CHIAMATA DA : scripts/eval_zoo.py, tests/test_zoo.py
+    CHIAMATA DA : scripts/eval_own.py, tests/test_zoo.py
     """
     users = np.array(s.users, dtype=object)
     near_self = s.genuine <= np.quantile(s.genuine, q)
