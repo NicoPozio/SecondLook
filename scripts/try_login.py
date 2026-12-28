@@ -45,7 +45,8 @@ def main() -> None:
     parser.add_argument("--unknown", action="store_true", help="toglie la persona dalla gallery")
     args = parser.parse_args()
 
-    login = load_login()
+    demo_login, users = load_login()
+    login = Login(users.base, demo_login.config)                 # solo i 18, senza i registrati dal vivo
     if args.person not in login.gallery.people:
         raise SystemExit(f"{args.person} non e' in gallery: {' '.join(login.gallery.people)}")
     if args.unknown:

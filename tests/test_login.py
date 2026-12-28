@@ -13,6 +13,7 @@ from secondlook.fusion.config import TAU, LoginConfig
 from secondlook.fusion.normalize import Normalizer
 from secondlook.fusion.stepup import StepupPolicy
 from secondlook.gallery import Gallery
+from secondlook.registration import Users
 from secondlook.keystroke.features import PHRASE, InvalidRepetition, extract_features
 from secondlook.login import TICKET_SECONDS, BadTicket, Login, NoFace, face_embedding
 
@@ -125,8 +126,9 @@ def test_no_face():
 
 
 @pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setattr(demo, "load_login", make_login)
+def client(monkeypatch, tmp_path):
+    login = make_login()
+    monkeypatch.setattr(demo, "load_login", lambda: (login, Users(tmp_path / "users", login.gallery)))
     monkeypatch.setattr(demo, "load_embedder", FakeEmbedder)
     with TestClient(demo.app) as c:
         yield c

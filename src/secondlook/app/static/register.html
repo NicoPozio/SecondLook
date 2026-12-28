@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecondLook - registrazione</title>
+  <link rel="stylesheet" href="/static/demo.css">
+</head>
+<body>
+<main class="solo">
+  <section class="box">
+    <h1>Registra una persona</h1>
+
+    <!-- 1. consenso -->
+    <div id="consenso">
+      <p>Servono 5 foto e 10 frasi: circa 5 minuti.</p>
+      <p>Salviamo solo numeri ricavati dal volto e i tempi dei tasti, <strong>solo su questo computer</strong>.
+         Le foto non vengono salvate e il nome non serve. Puoi far cancellare tutto quando vuoi, da questa pagina.</p>
+      <p><label><input type="checkbox" id="accetto"> Ho capito e acconsento.</label></p>
+      <div class="riga"><button id="inizia" disabled>Inizia</button><a href="/">Torna al login</a></div>
+    </div>
+
+    <!-- 2. foto -->
+    <div id="foto" hidden>
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="scatto" hidden></canvas>
+      <p class="frase" id="posa"></p>
+      <div class="riga"><button id="scatta">Scatta</button><span id="conta-foto"></span></div>
+    </div>
+
+    <!-- 2b. somiglia a un registrato: e' la stessa persona? -->
+    <div id="doppio" hidden>
+      <p class="frase">Sei già registrato come <span id="vecchio"></span>?</p>
+      <p>Il tuo volto è molto simile. Se sei tu, il nuovo codice prende il posto del vecchio; altrimenti saresti in elenco due volte.</p>
+      <div class="riga"><button id="sono-io">Sì, sono io</button><button id="non-io">No, è un'altra persona</button></div>
+    </div>
+
+    <!-- 3. frasi -->
+    <div id="frasi" hidden>
+      <p>Scrivi questa frase e premi Invio, come scrivi di solito:</p>
+      <p class="frase" id="frase"></p>
+      <input type="text" id="campo" aria-label="Scrivi la frase" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <p id="conta-frasi"></p>
+      <p class="soft">Se sbagli, premi Invio e la riscrivi: non usare Backspace.</p>
+    </div>
+
+    <!-- 4. fine -->
+    <div id="fatto" hidden>
+      <p class="esito accepted" id="esito" role="status"></p>
+      <div class="riga"><a href="/">Prova ad accedere</a></div>
+    </div>
+
+    <p id="messaggio" aria-live="polite"></p>
+  </section>
+
+  <section class="box" id="elenco" hidden>
+    <h2>Registrati dal vivo</h2>
+    <div id="registrati"></div>
+  </section>
+</main>
+<script src="/static/common.js"></script>
+<script src="/static/register.js"></script>
+</body>
+</html>

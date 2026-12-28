@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecondLook - login</title>
+  <!-- Nessun font, libreria o immagine da internet: la demo deve funzionare senza connessione. -->
+  <link rel="stylesheet" href="/static/demo.css">
+</head>
+<body>
+<main id="pagina">
+
+  <!-- SINISTRA: quello che vede la persona che accede -->
+  <section class="box">
+    <h1>Accedi</h1>
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="scatto" hidden></canvas>
+
+    <div id="pronto">
+      <div class="riga">
+        <button id="accedi" disabled>Accedi</button>
+        <label><input type="checkbox" id="scadente"> Simula webcam scadente</label>
+      </div>
+    </div>
+
+    <div id="seconda" hidden>
+      <p>Serve un secondo controllo. Scrivi questa frase e premi Invio:</p>
+      <p class="frase" id="frase"></p>
+      <input type="text" id="campo" aria-label="Scrivi la frase" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <p class="soft">Scrivi come fai di solito. Se sbagli, premi Invio e la riscrivi: non usare Backspace.</p>
+    </div>
+
+    <div id="fine" hidden>
+      <p class="esito" id="esito" role="status"></p>
+      <button id="ancora">Nuovo accesso</button>
+    </div>
+
+    <p id="messaggio" aria-live="polite"></p>
+  </section>
+
+  <!-- DESTRA: il pannello per la prof. In un login vero non ci sarebbe. -->
+  <section class="box" id="pannello">
+    <h1>Cosa sta decidendo il sistema</h1>
+    <p class="soft" id="vuoto">Premi Accedi: qui compaiono candidato, distanze, SRR e motivo della decisione.</p>
+
+    <div id="stadio1" hidden>
+      <h2>Stadio 1: il volto</h2>
+      <p>Il candidato è <strong id="candidato"></strong>, il più vicino tra <span id="quanti"></span> persone.</p>
+      <div class="barre" id="classifica"></div>
+      <p class="soft">Barra corta = volto simile. La riga nera è la soglia del volto, <span id="tvolto"></span>.</p>
+
+      <h2>Ci si può fidare?</h2>
+      <pre id="conto-srr"></pre>
+      <div class="scala"><div class="ago" id="ago"></div></div>
+      <div class="estremi"><span>−1 non mi fido</span><span>0</span><span>mi fido +1</span></div>
+    </div>
+
+    <div id="stadio2" hidden>
+      <h2>Stadio 2: il ritmo di digitazione</h2>
+      <pre id="conto-fusione"></pre>
+    </div>
+
+    <div id="motivo" hidden>
+      <h2>Decisione</h2>
+      <p id="testo-motivo"></p>
+    </div>
+  </section>
+</main>
+
+<p style="text-align:center"><label class="soft"><input type="checkbox" id="mostra-pannello" checked> Mostra il pannello</label>
+  &nbsp;·&nbsp; <a class="soft" href="/registra">Registra una persona</a></p>
+<script src="/static/common.js"></script>
+<script src="/static/demo.js"></script>
+</body>
+</html>

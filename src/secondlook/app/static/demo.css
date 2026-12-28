@@ -1,0 +1,41 @@
+/* Aspetto delle due pagine della demo: login e registrazione. */
+:root { --ink: #1d2330; --soft: #5b6675; --line: #d5dbe3; --blue: #1f5f8b; --pale: #a9bccb; --bg: #f3f5f8; }
+* { box-sizing: border-box; }
+body { font-family: system-ui, sans-serif; line-height: 1.45; color: var(--ink); background: var(--bg); margin: 0; }
+/* due colonne: a sinistra la persona, a destra il pannello; una sola se lo schermo e' stretto */
+main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 1.25rem; max-width: 80rem; margin: 0 auto; padding: 1.25rem; }
+main.solo { grid-template-columns: minmax(0, 40rem); justify-content: center; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+.box { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.25rem; align-self: start; }
+[hidden] { display: none !important; }
+h1 { font-size: 1.35rem; margin: 0 0 .7rem; }
+h2 { font-size: 1.05rem; margin: 1.2rem 0 .4rem; }
+#stadio1 h2:first-child { margin-top: 0; }
+p { margin: .4rem 0; }
+.soft { color: var(--soft); font-size: .92rem; }
+#video, #scatto { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #222; border-radius: 8px; transform: scaleX(-1); }
+/* scaleX(-1): si vede come allo specchio; la foto mandata al server NON e' a specchio */
+button { font: inherit; font-weight: 600; padding: .65rem 1.3rem; border: 0; border-radius: 7px; background: var(--blue); color: #fff; cursor: pointer; }
+button:disabled { background: #9aa7b3; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid #e0a800; outline-offset: 2px; }
+.riga { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; margin-top: .9rem; }
+.frase { font-size: 1.3rem; font-weight: 600; margin: .3rem 0 .5rem; }
+#campo { font: inherit; font-size: 1.1rem; padding: .55rem; width: 100%; border: 1px solid var(--soft); border-radius: 6px; }
+#messaggio { min-height: 1.5rem; }
+.errore { color: #b3261e; }
+.esito { font-size: 1.5rem; font-weight: 700; border-radius: 8px; padding: .8rem 1rem; margin: .9rem 0; }
+.esito.accepted { background: #e2f3e6; color: #17612b; }
+.esito.rejected { background: #fbe6e4; color: #96211a; }
+/* classifica: barra corta = vicino. La riga verticale e' la soglia del volto. */
+.barre { position: relative; display: grid; grid-template-columns: 3rem minmax(0, 1fr) 3.6rem; gap: .3rem .6rem; align-items: center; }
+.pista { position: relative; height: 1rem; background: #eef1f5; border-radius: 3px; }
+.barra { height: 100%; background: var(--pale); border-radius: 3px 4px 4px 3px; }
+.primo .barra { background: var(--blue); }
+.primo { font-weight: 700; }
+.tacca { position: absolute; top: -.2rem; bottom: -.2rem; width: 2px; background: var(--ink); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* scala dell'SRR, da -1 a +1 */
+.scala { position: relative; height: 1rem; margin: 1.2rem 0 .2rem; border-radius: 4px; background: linear-gradient(90deg, #f3d9d4 50%, #d5ebda 50%); }
+.ago { position: absolute; top: -.35rem; width: 4px; height: 1.7rem; margin-left: -2px; background: var(--ink); border-radius: 2px; }
+.estremi { display: flex; justify-content: space-between; font-size: .85rem; color: var(--soft); }
+pre { background: #f3f5f8; border-radius: 6px; padding: .6rem .8rem; margin: .5rem 0; font-size: .92rem; overflow-x: auto; }

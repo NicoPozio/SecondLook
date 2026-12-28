@@ -99,6 +99,12 @@ class Login:
         self._pending: dict[str, _Pending] = {}
         self._lock = threading.Lock()                # FastAPI puo' servire due richieste insieme
 
+    def change_gallery(self, gallery: Gallery) -> None:
+        """Nuova gallery dopo una registrazione o una cancellazione; i biglietti in attesa non valgono piu'."""
+        with self._lock:
+            self.gallery = gallery
+            self._pending = {}
+
     def start(self, embedding: np.ndarray) -> dict:
         """Stadio 1: il volto. RESTITUISCE il dizionario di _answer."""
         names, d = self.gallery.rank(embedding)
