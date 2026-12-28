@@ -12,11 +12,12 @@ Progetto d'esame di Biometric Systems, Sapienza Università di Roma.
 | 1 | embedding del volto con insightface (`face/embed.py`) | fatto |
 | 2 | metriche, caricamento di LFW, matrici delle distanze, valutazione di ArcFace e LBP su LFW | fatto: ArcFace 99,83 %, LBP 66,00 % di accuratezza su LFW |
 | 5 | stimatori di affidabilità: SRR (`reliability/srr.py`) valutato su LFW | fatta (27 novembre): SRR, margine, Weibull, qualità (SP, SI, SY), incertezza appresa (MagFace), PRR/AUROC, Viola-Jones, impostore con foto ottima |
-| 6a | keystroke: eventi → tempi, template e Manhattan scalata (`keystroke/`) | codice fatto (1 dicembre), collaudato sul benchmark CMU con gli EER dell'articolo; mancano i dati propri |
-| 6b | step-up e fusione (`fusion/`, `scripts/eval_stepup.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU; mancano i dati propri |
-| 7 | zoo di Doddington e Yager-Dunstone (`eval/zoo.py`), aggiornamento del template (`fusion/update.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU; mancano i dati propri |
+| 6a | keystroke: eventi → tempi, template e Manhattan scalata (`keystroke/`) | codice fatto (1 dicembre), collaudato sul benchmark CMU con gli EER dell'articolo; sui dati propri EER 8,9 % (28 dicembre) |
+| 6b | step-up e fusione (`fusion/`, `scripts/eval_stepup.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU e poi sui dati propri (28 dicembre) |
+| 7 | zoo di Doddington e Yager-Dunstone (`eval/zoo.py`), aggiornamento del template (`fusion/update.py`) | codice fatto (2 dicembre), provato su dati provvisori LFW + CMU e poi sui dati propri (28 dicembre) |
 | 3 | app di acquisizione (`app/`: FastAPI, pagina con webcam e frase) | fatta (11 dicembre), con la postazione di raccolta per ogni pc e i controlli di foto e keystroke prima del salvataggio |
-| 4, 8 | raccolta, demo | da fare |
+| 4 | raccolta propria e unione delle tre postazioni (`tools/merge_collections.py`) | fatta (28 dicembre): 18 persone, 180 foto, 360 ripetizioni valide |
+| 8 | demo | da fare |
 
 ## Requisiti
 
@@ -345,9 +346,59 @@ uv run python scripts/delete_subject.py s07
 
 cancella la cartella del soggetto e le sue righe nel database e nel manifest (chiede conferma; `--yes` per saltarla). Va lanciato sul pc che lo ha raccolto e, se i dati sono già stati mandati, anche sulla copia unita.
 
+### Unione delle tre raccolte
+
+La raccolta di questo pc sta in `data/own/`, gli zip degli altri si mettono in `data/raccolta/`. Poi:
+
+```bash
+uv run python tools/merge_collections.py
+```
+
+controlla i dati e li copia in `data/own_all/`, con un manifest unico (`data/own_all/manifest.csv`). Le sorgenti non vengono modificate. Se trova un errore (stesso codice in due raccolte, file doppi, etichette sbagliate) non scrive niente. Per rifare l'unione, per esempio dopo il ritiro di un consenso, si aggiornano le sorgenti e si rilancia con `--rifai`.
+
+La postazione nel manifest si ricava dal codice del soggetto (s01-s10 `pc_leo`, s11-s20 `pc_b`, s21-s30 `pc_c`).
+
+Limite della raccolta: s18, s19 e s20 hanno fatto le due sessioni nello stesso giorno, a pochi minuti di distanza.
+
 ### Attenzione nella valutazione: postazione e tastiera
 
 Ogni soggetto fa entrambe le sessioni sullo stesso pc. Due persone di pc diversi differiscono anche per tastiera, webcam e luce, quindi i confronti tra pc diversi sono più facili di quelli veri e farebbero sembrare il FAR più basso. Gli impostori vanno presi dalla stessa postazione, oppure i risultati vanno riportati separati (stessa postazione / postazioni diverse), usando la colonna `station`.
+
+## Risultati sulla raccolta propria (28 dicembre 2026)
+
+```bash
+uv run python tools/merge_collections.py    # unisce le tre raccolte
+uv run python scripts/embed_own.py          # vettori delle foto, una volta sola (circa un'ora e mezza su un portatile)
+uv run python scripts/eval_own.py           # tutti i risultati; --phase 2, 5, 6a, 6b o 7 per una fase sola
+```
+
+18 persone. Sessione 1 = registrazione (5 foto in gallery, template da 10 ripetizioni), sessione 2 = login (5 foto, 10 ripetizioni). Con più foto in gallery conta la più vicina. Ogni login si legge due volte: con la persona in gallery (registrato) e senza (sconosciuto). Le soglie si scelgono su 9 persone e si misurano sulle altre 9, media su 200 divisioni. Nei login rovinati il volto è ridotto a 13, 11 e 9 pixel, come in LFW a 1/8, 1/10 e 1/12.
+
+| Volto da solo | EER | RR | DIR con FAR al 5 % |
+|---|---|---|---|
+| ArcFace, foto originali | 0,0 % | 100 % | 100 % |
+| ArcFace, 13 px | 2,2 % | 97,8 % | 75,6 % |
+| ArcFace, 11 px | 3,1 % | 95,6 % | 36,7 % |
+| ArcFace, 9 px | 6,8 % | 81,1 % | 31,1 % |
+| LBP, foto originali | 30,3 % | 64,4 % | 38,9 % |
+
+Affidabilità (PRR), foto originali: densità 1,000, distanza dalla soglia 1,000, SRR relative 0,990, margine 0,989, Weibull 0,971. A 13 px: distanza dalla soglia 0,947, SRR relative 0,913, margine 0,911. Con LBP l'SRR relative scende a 0,561.
+
+Keystroke da solo: EER medio per persona 8,9 % (Manhattan scalata), 13,2 % (semplice), 26,1 % (euclidea); con una soglia unica per tutti 15,0 %.
+
+| Login completo, ArcFace | FRR solo volto | FRR sempre entrambi | FAR misurato (solo volto / entrambi) |
+|---|---|---|---|
+| originali | 0,0 % | 0,1 % | 7,9 % / 9,4 % |
+| 13 px | 24,8 % | 9,4 % | 7,1 % / 8,5 % |
+| 11 px | 60,1 % | 39,5 % | 6,2 % / 8,2 % |
+| 9 px | 65,9 % | 42,5 % | 5,9 % / 6,7 % |
+
+Limiti da ricordare nella lettura:
+
+- 18 persone sono poche: da una divisione tuning/test all'altra l'FRR cambia molto (deviazione standard fino a 24 punti), e il FAR misurato supera il 5 % scelto sul tuning.
+- Due coppie di persone si somigliano molto (s13-s17 e s18-s20): quando una manca dalla gallery il sistema propone l'altra con sicurezza. Senza i loro login tutti i criteri sulle distanze hanno PRR 1,000 con le foto originali.
+- Ogni foto fa sia da registrato sia da sconosciuto, quindi con le foto originali un criterio che guarda solo la foto (SP, SI, SY, MagFace) ha PRR 0 per costruzione.
+- s18, s19 e s20 hanno fatto le due sessioni nello stesso giorno.
 
 ## Test di precisione dei timestamp
 
@@ -412,13 +463,16 @@ SecondLook/
     eval_update.py        aggiornamento del template del keystroke, sessione dopo sessione (CMU)
     eval_update_system.py aggiornamento dei template nel sistema completo (dati provvisori)
     eval_srr.py           valutazione di SRR, margine, Weibull e qualità su LFW (valore critico sul tuning; errori, PRR e AUROC sul test)
+    embed_own.py          vettori di tutte le foto della raccolta propria, anche rovinate (una volta sola)
+    eval_own.py           tutte le fasi sulla raccolta propria
   experiments/
     plot_stepup.py        grafico chiave: secondi controlli contro errore finale
     plot_update.py        figure dell'aggiornamento del template (CMU e sistema completo)
   tools/
     timestamp_test.html   test di precisione dei timestamp del browser
     magface_to_onnx.py    conversione una tantum dei pesi di MagFace da PyTorch a ONNX
-  tests/                  test con pytest (155 test)
+    merge_collections.py  unione delle tre raccolte in data/own_all con un manifest unico
+  tests/                  test con pytest (166 test)
   data/                   dati locali, esclusi da git (LFW, cache, risultati, raccolte)
 ```
 
@@ -445,6 +499,8 @@ Tutto ciò che sta in `data/` è escluso da git:
 | step-up: risultati, cache dei login degradati, figure | `data/lfw/results_stepup_<metodo>[_degrade<F>].json`, `data/lfw/logins_degraded_<F>.npz`, `data/lfw/fig_stepup_<metodo>.png` |
 | postazione di questo pc | `data/station.json` (scritto a mano, uno per pc) |
 | raccolta del gruppo: foto e ripetizioni | `data/own/<soggetto>/<sessione>/face_NN.jpg`, `key_NN.json` |
+| raccolte degli altri pc, raccolta unita con il suo manifest | `data/raccolta/*.zip`, `data/own_all/` |
+| vettori e risultati della raccolta propria | `data/own_results/` |
 | database e manifest della raccolta | `data/secondlook.db`, `data/manifest.csv` |
 | JSON del test dei timestamp | sotto `data/` |
 
