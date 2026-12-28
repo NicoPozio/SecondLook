@@ -12,11 +12,13 @@ COSA C'E' IN QUESTO FILE
     PARTS           dove sta ogni pezzo dentro il vettore: {"arcface": (0, 512), ...}
     VECTOR_SIZE     quanti numeri in tutto (3409)
     degrade         riduce la risoluzione di una foto
+    degrade_factor  di quanto ridurla perche' il volto diventi largo tot pixel
     photo_vector    da una foto al vettore di 3409 numeri
 
 MAPPA DELLE CHIAMATE
     photo_vector -> FaceEmbedder.quality_inputs, embed_crop, lbp_descriptor, quality_measures, MagFace
-    Chi usa questo file da fuori: scripts/embed_own.py, scripts/eval_own.py, tests/test_vector.py
+    Chi usa questo file da fuori: scripts/embed_own.py, scripts/eval_own.py, login.py,
+    tests/test_vector.py
 """
 
 from __future__ import annotations
@@ -49,6 +51,14 @@ def degrade(img: np.ndarray, factor: int) -> np.ndarray:
     h, w = img.shape[:2]
     small = cv2.resize(img, (max(1, w // factor), max(1, h // factor)), interpolation=cv2.INTER_AREA)
     return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def degrade_factor(width: int, target: int) -> int:
+    """Di quante volte ridurre la foto perche' il volto diventi largo `target` pixel.
+
+    ESEMPIO : degrade_factor(250, 13) = 19;  degrade_factor(10, 13) = 1 (gia' piu' piccolo)
+    """
+    return max(1, int(round(width / target)))
 
 
 def photo_vector(img: np.ndarray, embedder, magface, select: str = "largest") -> np.ndarray:

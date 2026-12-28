@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import eval_own as eo  # noqa: E402
-from embed_own import degrade_factor  # noqa: E402
+from secondlook.face.vector import degrade_factor  # noqa: E402
 
 from secondlook.face.vector import PARTS, VECTOR_SIZE  # noqa: E402
 

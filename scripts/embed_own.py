@@ -40,18 +40,10 @@ import time
 from secondlook import REPO_ROOT
 from secondlook.eval.datasets import read_manifest
 from secondlook.eval.matrices import EmbeddingCache
-from secondlook.face.vector import degrade, photo_vector
+from secondlook.face.vector import degrade, degrade_factor, photo_vector
 
 LEVELS = (13, 11, 9)          # larghezza del volto in pixel nei login rovinati
 OUT = REPO_ROOT / "data" / "own_results"
-
-
-def degrade_factor(width: int, target: int) -> int:
-    """Di quante volte ridurre la foto perche' il volto diventi largo `target` pixel.
-
-    ESEMPIO : degrade_factor(250, 13) = 19;  degrade_factor(10, 13) = 1 (gia' piu' piccolo)
-    """
-    return max(1, int(round(width / target)))
 
 
 def main() -> None:
